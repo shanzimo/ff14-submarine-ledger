@@ -15,9 +15,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Validate package and create release
+      - name: Validate package and prepare release notes
         env:
-          GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
@@ -27,51 +26,15 @@ jobs:
             exit 1
           fi
           export ASSET
-          python3 - <<'PY'
-          import hashlib, json, os, zipfile
-          tag = os.environ['TAG']
-          asset = os.environ['ASSET']
-          with open('update/latest.json', encoding='utf-8') as f:
-              manifest = json.load(f)
-          expected_version = tag.lstrip('v')
-          if manifest['version'] != expected_version:
-              raise SystemExit(f"tag {tag} does not match manifest version {manifest['version']}")
-          if manifest['package'] != asset:
-              raise SystemExit(f"manifest package {manifest['package']} does not match {asset}")
-          digest = hashlib.sha256(open(asset, 'rb').read()).hexdigest()
-          if digest != manifest['sha256'].lower():
-              raise SystemExit(f"sha256 mismatch: file {digest}, manifest {manifest['sha256']}")
-          with zipfile.ZipFile(asset) as z:
-              names = z.namelist()
-              if names != ['ACT.SubmarineLedger.dll', 'item-catalog.json']:
-                  raise SystemExit(f"unexpected package entries: {names}")
-          notes = f"""## 山末的潜水艇收益计算器 {tag}
+          python3 .github/scripts/prepare_release.py
 
-{manifest.get('notes', '')}
-
-### 附件说明
-附件 `ACT.SubmarineLedger.Plugin.{tag}.zip` 仅包含运行时所需的两个文件，不含源码、PDB 或用户数据：
-
-- `ACT.SubmarineLedger.dll`（程序集版本 {manifest['version']}.0）
-- `item-catalog.json`（物品名称与商店静态价目录）
-
-### 安装
-1. 关闭 ACT；
-2. 解压附件；
-3. 将 `ACT.SubmarineLedger.dll` 与 `item-catalog.json` 放入 ACT 插件目录（覆盖已有文件）；
-4. 重新启动 ACT，打开「山末的潜水艇收益计算器」标签页；
-5. 旧版本也可直接在插件状态栏点击「检查更新」自动升级到本版本。
-
-### 校验
-- 安装包 SHA-256：`{digest}`
-- 插件内更新清单：仓库 `update/latest.json`
-"""
-          with open('/tmp/release-notes.md', 'w', encoding='utf-8') as f:
-              f.write(notes)
-          print(f"validated {asset} ({digest})")
-          PY
-          gh release create "$TAG" "$ASSET" \
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" "release/ACT.SubmarineLedger.Plugin.${TAG}.zip" \
             --repo "$GITHUB_REPOSITORY" \
             --title "山末的潜水艇收益计算器 ${TAG}" \
-            --notes-file /tmp/release-notes.md \
+            --notes-file release-notes.md \
             --latest

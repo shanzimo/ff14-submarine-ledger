@@ -547,7 +547,7 @@ namespace ACT.SubmarineLedger.Tests
                     AssertTrue(dateRow.Visible, "175% 下指定日期行未展开");
                     AssertEqual(63, (int)((TableLayoutPanel)dateRow.Parent).RowStyles[1].Height,
                         "175% 日期行高度错误");
-                    DateTimePicker dateInput = FindControl<DateTimePicker>(page, "SpecificDateInput");
+                    LedgerDatePicker dateInput = FindControl<LedgerDatePicker>(page, "SpecificDateInput");
                     AssertTrue(dateInput.Left >= 0 && dateInput.Right <= dateInput.Parent.ClientSize.Width,
                         "175% 下日期选择器超出容器");
 
@@ -644,7 +644,7 @@ namespace ACT.SubmarineLedger.Tests
                     page.CreateControl();
                     host.Show();
                     ComboBox range = FindControl<ComboBox>(page, "RangeInput");
-                    DateTimePicker dateInput = FindControl<DateTimePicker>(page, "SpecificDateInput");
+                    LedgerDatePicker dateInput = FindControl<LedgerDatePicker>(page, "SpecificDateInput");
                     TableLayoutPanel dateRow = FindControl<TableLayoutPanel>(page, "SpecificDateRow");
                     DataGridView grid = FindControl<DataGridView>(page, "LedgerGrid");
                     TextBox keyword = FindControl<TextBox>(page, "KeywordInput");
@@ -721,7 +721,7 @@ namespace ACT.SubmarineLedger.Tests
                     page.CreateControl();
                     host.Show();
                     ComboBox range = FindControl<ComboBox>(page, "RangeInput");
-                    DateTimePicker dateInput = FindControl<DateTimePicker>(page, "SpecificDateInput");
+                    LedgerDatePicker dateInput = FindControl<LedgerDatePicker>(page, "SpecificDateInput");
                     TableLayoutPanel dateRow = FindControl<TableLayoutPanel>(page, "SpecificDateRow");
                     range.SelectedIndex = 4;
                     dateInput.Value = DateTime.Today;
@@ -799,7 +799,7 @@ namespace ACT.SubmarineLedger.Tests
                     host.Show();
                     ComboBox range = FindControl<ComboBox>(page, "RangeInput");
                     range.SelectedIndex = 4;
-                    FindControl<DateTimePicker>(page, "SpecificDateInput").Value = DateTime.Today;
+                    FindControl<LedgerDatePicker>(page, "SpecificDateInput").Value = DateTime.Today;
                     Application.DoEvents();
 
                     int[] widths = { 960, 1280, 1680, 2041 };
@@ -847,7 +847,7 @@ namespace ACT.SubmarineLedger.Tests
                         AssertTextFits(range, 44, context + " 范围下拉框");
                         AssertTrue(FindControl<TextBox>(page, "KeywordInput").Width >= 140,
                             context + " 关键词输入框过窄");
-                        AssertControlInside(page, FindControl<DateTimePicker>(page, "SpecificDateInput"),
+                        AssertControlInside(page, FindControl<LedgerDatePicker>(page, "SpecificDateInput"),
                             context + " 指定日期");
 
                         Label settingsHint = FindControl<Label>(page, "SettingsHint");

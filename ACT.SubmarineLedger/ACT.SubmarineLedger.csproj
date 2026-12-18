@@ -66,6 +66,7 @@
     <Compile Include="Storage\PriceBook.cs" />
     <Compile Include="Storage\SettingsStore.cs" />
     <Compile Include="UI\LedgerPage.cs" />
+    <Compile Include="UI\LedgerSkin.cs" />
     <Compile Include="UI\ManualPriceDialog.cs" />
   </ItemGroup>
   <ItemGroup>
@@ -73,6 +74,12 @@
       <Link>item-catalog.json</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+    <EmbeddedResource Include="Resources\ZCOOLKuaiLe-Regular.ttf">
+      <LogicalName>ACT.SubmarineLedger.Resources.ZCOOLKuaiLe-Regular.ttf</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\ZCOOLKuaiLe-OFL.txt">
+      <LogicalName>ACT.SubmarineLedger.Resources.ZCOOLKuaiLe-OFL.txt</LogicalName>
+    </EmbeddedResource>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

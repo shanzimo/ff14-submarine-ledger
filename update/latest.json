@@ -1,7 +1,7 @@
 {
-  "version": "1.4.1",
-  "package": "release/ACT.SubmarineLedger.Plugin.v1.4.1.zip",
-  "sha256": "949cdcf3bbeaae9e08e3479489cb4c271cefa8cd9a2bafcc1aed45d645b8b229",
-  "notes": "v1.4.1：升级版本号，用于验证插件内「检查更新」的下载、校验、替换与重启流程；功能与 v1.4.0 相同。",
+  "version": "1.5.0",
+  "package": "release/ACT.SubmarineLedger.Plugin.v1.5.0.zip",
+  "sha256": "a0b087aa389e86ef970fbfbdc0e576cc099deef2775a09bce7a1075189b6f1c1",
+  "notes": "v1.5.0：换上「深海小潜号」界面皮肤——深海底色与黄铜描边、站酷快乐体内嵌字体、小潜号吉祥物、收成单票根汇总、胶囊开关、分组表头、自绘日期选择与手动单价弹窗；适配高 DPI 与窄窗口，功能与 v1.4.1 相同。",
   "publishedAt": "2026-12-18"
 }

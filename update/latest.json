@@ -1,7 +1,7 @@
 {
-  "version": "1.4.0",
-  "package": "release/ACT.SubmarineLedger.Plugin.v1.4.0.zip",
-  "sha256": "f9bf4275a529fa65237a7cb46c8a2c4b6571c2657f2d57f42ae83723c8d7488d",
-  "notes": "新增状态栏「检查更新」：可从 GitHub 仓库检查并更新到最新版本；文件被 ACT 占用时支持退出后自动安装并重启 ACT。",
+  "version": "1.4.1",
+  "package": "release/ACT.SubmarineLedger.Plugin.v1.4.1.zip",
+  "sha256": "949cdcf3bbeaae9e08e3479489cb4c271cefa8cd9a2bafcc1aed45d645b8b229",
+  "notes": "v1.4.1：升级版本号，用于验证插件内「检查更新」的下载、校验、替换与重启流程；功能与 v1.4.0 相同。",
   "publishedAt": "2026-12-18"
 }

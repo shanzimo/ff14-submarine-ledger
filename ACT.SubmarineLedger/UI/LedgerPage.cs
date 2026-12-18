@@ -7,6 +7,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using ACT.SubmarineLedger.Models;
+using ACT.SubmarineLedger.Services;
 
 namespace ACT.SubmarineLedger.UI
 {
@@ -51,6 +52,7 @@ namespace ACT.SubmarineLedger.UI
         private readonly Label _unpricedSummary;
         private readonly Label _emptyState;
         private readonly ToolStripStatusLabel _statusLabel;
+        private bool _updateInProgress;
         private List<DisplayLootRow> _currentRows = new List<DisplayLootRow>();
 
         [DllImport("user32.dll")]
@@ -465,6 +467,18 @@ namespace ACT.SubmarineLedger.UI
             _statusLabel.ForeColor = LedgerUiTheme.Muted;
             _statusLabel.Margin = new Padding(4, 0, 0, 0);
             statusStrip.Items.Add(_statusLabel);
+
+            ToolStripButton updateButton = new ToolStripButton("检查更新");
+            updateButton.Name = "CheckUpdateButton";
+            updateButton.AccessibleName = "从 GitHub 检查并更新插件到最新版本";
+            updateButton.DisplayStyle = ToolStripItemDisplayStyle.Text;
+            updateButton.Font = new Font("Microsoft YaHei UI", 8.5F, FontStyle.Bold);
+            updateButton.ForeColor = LedgerUiTheme.AccentStrong;
+            updateButton.Padding = new Padding(4, 0, 4, 0);
+            updateButton.Margin = new Padding(4, 0, 4, 0);
+            updateButton.ToolTipText = "从 GitHub 仓库 shanzimo/ff14-submarine-ledger 检查并安装最新版本";
+            updateButton.Click += CheckForUpdates;
+            statusStrip.Items.Add(updateButton);
 
             Panel ledgerCard = CreateCard("LedgerCard", new Padding(12));
             ledgerCard.Margin = new Padding(0, 0, 0, 8);
@@ -1109,6 +1123,162 @@ namespace ACT.SubmarineLedger.UI
         private void ControllerStatusChanged(string text)
         {
             RunOnUi(delegate { _statusLabel.Text = text; });
+        }
+
+        private async void CheckForUpdates(object sender, EventArgs e)
+        {
+            if (_updateInProgress)
+                return;
+
+            _updateInProgress = true;
+            ToolStripButton button = sender as ToolStripButton;
+            string originalText = button != null ? button.Text : "检查更新";
+            try
+            {
+                if (button != null)
+                {
+                    button.Enabled = false;
+                    button.Text = "检查中...";
+                }
+
+                _statusLabel.Text = "正在从 GitHub 检查最新版本...";
+                UpdateCheckResult check = await _controller.CheckForUpdatesAsync();
+                if (IsDisposed)
+                    return;
+
+                if (!check.Success)
+                {
+                    _statusLabel.Text = "检查更新失败：" + check.Error;
+                    MessageBox.Show(this, "检查更新失败：\r\n" + check.Error, "检查更新",
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
+                if (!check.IsUpdateAvailable)
+                {
+                    string upToDate = "当前版本 v" + FormatVersion(check.CurrentVersion) + " 已是最新版本。";
+                    _statusLabel.Text = upToDate;
+                    MessageBox.Show(this, upToDate, "检查更新", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+
+                string notes = check.Manifest != null && !string.IsNullOrWhiteSpace(check.Manifest.Notes)
+                    ? check.Manifest.Notes.Trim()
+                    : "（该版本未附带更新说明）";
+                string prompt = "发现新版本 v" + FormatVersion(check.LatestVersion) +
+                                "（当前 v" + FormatVersion(check.CurrentVersion) + "）。\r\n\r\n更新内容：\r\n" + notes +
+                                "\r\n\r\n是否下载并更新？更新完成后需要重启 ACT 生效。";
+                if (MessageBox.Show(this, prompt, "发现新版本", MessageBoxButtons.YesNo, MessageBoxIcon.Question) !=
+                    DialogResult.Yes)
+                {
+                    _statusLabel.Text = "已取消更新";
+                    return;
+                }
+
+                if (button != null)
+                    button.Text = "下载中...";
+                _statusLabel.Text = "正在下载新版本 v" + FormatVersion(check.LatestVersion) + "...";
+                UpdateDownloadResult download = await _controller.DownloadUpdateAsync(check.Manifest);
+                if (IsDisposed)
+                    return;
+
+                if (!download.Success)
+                {
+                    _statusLabel.Text = "下载更新失败：" + download.Error;
+                    MessageBox.Show(this, "下载更新失败：\r\n" + download.Error, "更新未完成",
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
+                UpdateApplyResult apply = _controller.InstallUpdate(download);
+                if (IsDisposed)
+                    return;
+
+                if (apply.Success)
+                {
+                    string installed = "已更新到 v" + FormatVersion(check.LatestVersion) + "，请重启 ACT 后生效。";
+                    _statusLabel.Text = installed;
+                    MessageBox.Show(this, installed, "更新完成", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+
+                if (apply.NeedsProcessExit)
+                {
+                    DialogResult answer = MessageBox.Show(this,
+                        "插件文件正在被 ACT 占用。\r\n\r\n点击“确定”后请关闭 ACT，更新会在 ACT 退出后自动完成，并重新启动 ACT。\r\n账本数据保存在本地数据目录，不会受影响。",
+                        "需要重启 ACT", MessageBoxButtons.OKCancel, MessageBoxIcon.Information);
+                    if (answer != DialogResult.OK)
+                    {
+                        _statusLabel.Text = "已下载更新，尚未安装；可稍后重新检查更新";
+                        return;
+                    }
+
+                    string executablePath = string.Empty;
+                    int processId = Process.GetCurrentProcess().Id;
+                    try
+                    {
+                        Process current = Process.GetCurrentProcess();
+                        if (current.MainModule != null)
+                            executablePath = current.MainModule.FileName ?? string.Empty;
+                    }
+                    catch
+                    {
+                    }
+
+                    string script = PluginUpdateService.BuildDeferredApplyScript(
+                        download, _controller.PluginDirectory, processId, executablePath);
+                    string startError;
+                    if (PluginUpdateService.TryStartDeferredApply(script, out startError))
+                    {
+                        _statusLabel.Text = "更新已就绪，关闭 ACT 后自动完成更新";
+                        MessageBox.Show(this,
+                            "更新助手已启动。\r\n现在可以关闭 ACT，更新会自动完成并重新启动 ACT。",
+                            "等待关闭 ACT", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
+                    else
+                    {
+                        _statusLabel.Text = "无法启动更新助手：" + startError;
+                        MessageBox.Show(this,
+                            "无法启动更新助手：" + startError +
+                            "\r\n\r\n可手动关闭 ACT 后，将以下暂存文件复制到插件目录：\r\n" +
+                            _controller.PluginDirectory + "\r\n" + download.DllPath + "\r\n" + download.CatalogPath,
+                            "更新未完成", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    }
+                    return;
+                }
+
+                _statusLabel.Text = "更新未完成：" + apply.Error;
+                MessageBox.Show(this, "更新未完成：\r\n" + apply.Error, "更新未完成",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            catch (Exception exception)
+            {
+                if (!IsDisposed)
+                {
+                    _statusLabel.Text = "检查更新异常：" + exception.Message;
+                    MessageBox.Show(this, "检查更新异常：\r\n" + exception.Message, "检查更新",
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            }
+            finally
+            {
+                _updateInProgress = false;
+                if (button != null && !button.IsDisposed)
+                {
+                    button.Text = originalText;
+                    button.Enabled = true;
+                }
+            }
+        }
+
+        private static string FormatVersion(Version version)
+        {
+            if (version == null)
+                return "未知";
+            int build = version.Build < 0 ? 0 : version.Build;
+            if (version.Revision > 0)
+                return version.Major + "." + version.Minor + "." + build + "." + version.Revision;
+            return version.Major + "." + version.Minor + "." + build;
         }
 
         private void RunOnUi(Action action)

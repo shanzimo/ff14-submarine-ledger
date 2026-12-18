@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Runtime.Serialization.Json;
 using System.Text;
@@ -49,6 +50,8 @@ namespace ACT.SubmarineLedger.Tests
             Run("指定日期自然日边界与界面联动", TestSpecificDateFilter);
             Run("WinForms 有数据时单元格文字完整显示", TestLedgerPagePopulatedTextLayout);
             Run("ACT 175% 窄窗口重排与文字余量", TestCompactHostDpiLayout);
+            Run("插件更新清单校验与安装包替换", TestUpdateManifestAndPackage);
+            Run("界面检查更新入口与延迟安装脚本", TestUpdateUiAndDeferredScript);
 
             Console.WriteLine();
             Console.WriteLine("测试结果：通过 " + _passed + "，失败 " + _failed + "。");
@@ -890,6 +893,216 @@ namespace ACT.SubmarineLedger.Tests
                         "收起紧凑高级设置后价格说明未恢复");
                 }
             }
+        }
+
+        private static void TestUpdateManifestAndPackage()
+        {
+            PluginUpdateService service = new PluginUpdateService();
+            Version current = new Version(1, 4, 0, 0);
+            AssertEqual(new Version(2, 0, 1, 0), PluginUpdateService.ParseVersion("v2.0.1"), "v 前缀版本号解析错误");
+            AssertEqual(new Version(2, 0, 1, 0), PluginUpdateService.ParseVersion("2.0.1-beta"), "预发布后缀版本号解析错误");
+            AssertTrue(PluginUpdateService.ParseVersion("abc") == null, "非法版本号不应解析成功");
+            AssertTrue(PluginUpdateService.IsNewerVersion(new Version(1, 4, 1), current), "补丁版本应视为更新");
+            AssertTrue(!PluginUpdateService.IsNewerVersion(new Version(1, 4, 0, 0), current), "相同版本不应视为更新");
+            AssertTrue(!PluginUpdateService.IsNewerVersion(new Version(1, 3, 9), current), "旧版本不应视为更新");
+
+            UpdateManifest manifest = new UpdateManifest();
+            manifest.Version = "1.5.0";
+            manifest.Package = "release/ACT.SubmarineLedger.Plugin.v1.5.0.zip";
+            manifest.Sha256 = new string('a', 64);
+            manifest.Notes = "修复若干问题";
+
+            UpdateCheckResult check = service.EvaluateManifest(ToJson(manifest), current);
+            AssertTrue(check.Success, "更新清单解析失败：" + check.Error);
+            AssertTrue(check.IsUpdateAvailable, "较新清单应提示可更新");
+            AssertEqual(new Version(1, 5, 0, 0), check.LatestVersion, "最新版本解析错误");
+            AssertContains(check.DownloadUrl,
+                "raw.githubusercontent.com/shanzimo/ff14-submarine-ledger/main/release/", "主下载地址错误");
+            string[] manifestUrls = service.BuildResourceUrls(PluginUpdateService.ManifestPath);
+            AssertEqual(2, manifestUrls.Length, "更新源镜像数量错误");
+            AssertEqual("https://cdn.jsdelivr.net/gh/shanzimo/ff14-submarine-ledger@main/update/latest.json",
+                manifestUrls[1], "备用更新源地址错误");
+
+            UpdateManifest same = new UpdateManifest();
+            same.Version = "1.4.0";
+            same.Package = "release/ACT.SubmarineLedger.Plugin.v1.4.0.zip";
+            UpdateCheckResult sameCheck = service.EvaluateManifest(ToJson(same), current);
+            AssertTrue(sameCheck.Success && !sameCheck.IsUpdateAvailable, "相同版本不应提示更新");
+            AssertTrue(!service.EvaluateManifest("{\"version\":\"abc\",\"package\":\"release/x.zip\"}", current).Success,
+                "非法版本号清单不应通过校验");
+            AssertTrue(!service.EvaluateManifest("not-json", current).Success, "损坏 JSON 不应通过校验");
+            UpdateManifest traversal = new UpdateManifest();
+            traversal.Version = "1.5.0";
+            traversal.Package = "../secret.zip";
+            AssertTrue(!service.EvaluateManifest(ToJson(traversal), current).Success,
+                "路径穿越的更新包路径不应通过校验");
+            UpdateManifest absolute = new UpdateManifest();
+            absolute.Version = "1.5.0";
+            absolute.Package = "https://example.com/evil.zip";
+            AssertTrue(!service.EvaluateManifest(ToJson(absolute), current).Success,
+                "绝对地址更新包路径不应通过校验");
+
+            string updateRoot = NewScratch("update-package");
+            string assemblyPath = typeof(LedgerController).Assembly.Location;
+            Version assemblyVersion = typeof(LedgerController).Assembly.GetName().Version;
+            string catalogPath = Path.Combine(updateRoot, "catalog.json");
+            File.WriteAllText(catalogPath,
+                "{\"Items\":[{\"ItemId\":21792,\"Name\":\"测试物品\",\"ShopPrice\":16}]}",
+                new UTF8Encoding(false));
+
+            string packageZip = Path.Combine(updateRoot, "valid.zip");
+            CreateZip(packageZip, assemblyPath, catalogPath, null, null);
+            string packageSha = PluginUpdateService.ComputeSha256(packageZip);
+
+            UpdateManifest packageManifest = new UpdateManifest();
+            packageManifest.Version = assemblyVersion.ToString();
+            packageManifest.Package = "release/ACT.SubmarineLedger.Plugin.v1.4.0.zip";
+            packageManifest.Sha256 = packageSha;
+            packageManifest.Notes = "测试更新";
+
+            UpdateManifest wrongSha = new UpdateManifest();
+            wrongSha.Version = assemblyVersion.ToString();
+            wrongSha.Package = packageManifest.Package;
+            wrongSha.Sha256 = new string('0', 64);
+            UpdateDownloadResult badShaResult = service.PreparePackage(packageZip, wrongSha, updateRoot);
+            AssertTrue(!badShaResult.Success && badShaResult.Error.IndexOf("SHA-256", StringComparison.Ordinal) >= 0,
+                "校验值不一致的更新包不应通过");
+
+            UpdateManifest wrongVersion = new UpdateManifest();
+            wrongVersion.Version = "9.9.9.0";
+            wrongVersion.Package = packageManifest.Package;
+            wrongVersion.Sha256 = packageSha;
+            UpdateDownloadResult badVersionResult = service.PreparePackage(packageZip, wrongVersion, updateRoot);
+            AssertTrue(!badVersionResult.Success &&
+                       badVersionResult.Error.IndexOf("不一致", StringComparison.Ordinal) >= 0,
+                "程序集版本不一致的更新包不应通过");
+
+            string badZip = Path.Combine(updateRoot, "bad-entry.zip");
+            CreateZip(badZip, assemblyPath, catalogPath, "../evil.txt", "evil");
+            UpdateManifest badEntryManifest = new UpdateManifest();
+            badEntryManifest.Version = assemblyVersion.ToString();
+            badEntryManifest.Package = packageManifest.Package;
+            badEntryManifest.Sha256 = PluginUpdateService.ComputeSha256(badZip);
+            UpdateDownloadResult badEntryResult = service.PreparePackage(badZip, badEntryManifest, updateRoot);
+            AssertTrue(!badEntryResult.Success &&
+                       badEntryResult.Error.IndexOf("未允许", StringComparison.Ordinal) >= 0,
+                "包含额外条目的更新包不应通过");
+
+            UpdateDownloadResult prepared = service.PreparePackage(packageZip, packageManifest, updateRoot);
+            AssertTrue(prepared.Success, "更新包准备失败：" + prepared.Error);
+            AssertTrue(File.Exists(prepared.DllPath) && File.Exists(prepared.CatalogPath), "更新暂存文件缺失");
+
+            string pluginDir = Path.Combine(updateRoot, "plugin");
+            Directory.CreateDirectory(pluginDir);
+            File.WriteAllText(Path.Combine(pluginDir, "ACT.SubmarineLedger.dll"), "old-dll");
+            File.WriteAllText(Path.Combine(pluginDir, "item-catalog.json"), "{}");
+            UpdateApplyResult apply = service.ApplyStagedUpdate(prepared, pluginDir);
+            AssertTrue(apply.Success, "应用更新失败：" + apply.Error);
+            AssertEqual(PluginUpdateService.ComputeSha256(assemblyPath),
+                PluginUpdateService.ComputeSha256(Path.Combine(pluginDir, "ACT.SubmarineLedger.dll")),
+                "更新后插件 DLL 与更新包不一致");
+            AssertContains(File.ReadAllText(Path.Combine(pluginDir, "item-catalog.json")), "测试物品",
+                "更新后物品目录未替换");
+            AssertTrue(!File.Exists(Path.Combine(pluginDir, "ACT.SubmarineLedger.dll.bak")),
+                "更新后备份文件未清理");
+        }
+
+        private static void TestUpdateUiAndDeferredScript()
+        {
+            UpdateDownloadResult staged = new UpdateDownloadResult();
+            staged.Success = true;
+            staged.DllPath = "C:\\暂存目录\\O'Brien\\ACT.SubmarineLedger.dll";
+            staged.CatalogPath = "C:\\暂存目录\\O'Brien\\item-catalog.json";
+            string script = PluginUpdateService.BuildDeferredApplyScript(staged,
+                "D:\\插件目录\\It's", 4321, "C:\\Program Files\\ACT\\Advanced Combat Tracker.exe");
+            AssertContains(script, "Get-Process -Id 4321", "延迟更新脚本缺少进程等待");
+            AssertContains(script, "O''Brien", "延迟更新脚本未转义暂存路径单引号");
+            AssertContains(script, "It''s", "延迟更新脚本未转义插件目录单引号");
+            AssertContains(script, "Start-Process -FilePath 'C:\\Program Files\\ACT\\Advanced Combat Tracker.exe'",
+                "延迟更新脚本缺少重启命令");
+            string encoded = PluginUpdateService.EncodePowerShellCommand(script);
+            AssertEqual(script, Encoding.Unicode.GetString(Convert.FromBase64String(encoded)),
+                "延迟更新脚本编码往返不一致");
+
+            string directory = NewScratch("ui-update");
+            string pluginDirectory = Path.Combine(directory, "plugin");
+            Directory.CreateDirectory(pluginDirectory);
+            LedgerController controller = new LedgerController(Path.Combine(directory, "data"),
+                Path.Combine(pluginDirectory, "item-catalog.json"));
+            AssertEqual(pluginDirectory, controller.PluginDirectory, "控制器未解析插件目录");
+            AssertTrue(controller.CurrentVersion != null, "控制器未提供当前版本");
+
+            using (Form host = new Form())
+            {
+                host.ClientSize = new Size(960, 720);
+                host.ShowInTaskbar = false;
+                host.Opacity = 0D;
+                using (LedgerPage page = new LedgerPage(controller))
+                {
+                    page.Dock = DockStyle.Fill;
+                    host.Controls.Add(page);
+                    host.Show();
+                    Application.DoEvents();
+
+                    StatusStrip strip = FindControl<StatusStrip>(page, "StatusStrip");
+                    AssertTrue(strip != null, "未找到状态栏");
+                    ToolStripItem updateItem = null;
+                    foreach (ToolStripItem item in strip.Items)
+                    {
+                        if (item.Name == "CheckUpdateButton")
+                        {
+                            updateItem = item;
+                            break;
+                        }
+                    }
+                    AssertTrue(updateItem != null, "未找到检查更新入口");
+                    AssertTrue(updateItem.Visible, "检查更新入口不可见");
+                    AssertEqual("检查更新", updateItem.Text, "检查更新入口文字错误");
+                    AssertTrue(updateItem.Bounds.Left >= 0 && updateItem.Bounds.Right <= strip.ClientSize.Width,
+                        "检查更新入口超出状态栏");
+                    int requiredWidth = TextRenderer.MeasureText(updateItem.Text, updateItem.Font).Width + 8;
+                    AssertTrue(requiredWidth <= updateItem.Bounds.Width,
+                        "检查更新入口文字空间不足，需要 " + requiredWidth + "，实际 " + updateItem.Bounds.Width);
+                }
+            }
+        }
+
+        private static string ToJson<T>(T value)
+        {
+            using (MemoryStream stream = new MemoryStream())
+            {
+                DataContractJsonSerializer serializer = new DataContractJsonSerializer(typeof(T));
+                serializer.WriteObject(stream, value);
+                return Encoding.UTF8.GetString(stream.ToArray());
+            }
+        }
+
+        private static void CreateZip(string zipPath, string dllPath, string catalogPath,
+            string extraEntryName, string extraContent)
+        {
+            using (FileStream stream = new FileStream(zipPath, FileMode.Create, FileAccess.Write, FileShare.None))
+            using (ZipArchive archive = new ZipArchive(stream, ZipArchiveMode.Create))
+            {
+                AddZipFile(archive, "ACT.SubmarineLedger.dll", dllPath);
+                AddZipFile(archive, "item-catalog.json", catalogPath);
+                if (!string.IsNullOrEmpty(extraEntryName))
+                {
+                    ZipArchiveEntry extra = archive.CreateEntry(extraEntryName);
+                    using (Stream output = extra.Open())
+                    {
+                        byte[] content = Encoding.UTF8.GetBytes(extraContent ?? "extra");
+                        output.Write(content, 0, content.Length);
+                    }
+                }
+            }
+        }
+
+        private static void AddZipFile(ZipArchive archive, string entryName, string sourcePath)
+        {
+            ZipArchiveEntry entry = archive.CreateEntry(entryName, CompressionLevel.Optimal);
+            using (Stream output = entry.Open())
+            using (FileStream input = File.OpenRead(sourcePath))
+                input.CopyTo(output);
         }
 
         private static void AssertControlInside(Control page, Control control, string context)

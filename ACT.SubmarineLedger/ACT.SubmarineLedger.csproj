@@ -42,6 +42,8 @@
     <Reference Include="System" />
     <Reference Include="System.Core" />
     <Reference Include="System.Drawing" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
     <Reference Include="System.Runtime.Serialization" />
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Xml" />
@@ -58,6 +60,7 @@
     <Compile Include="Services\ItemCatalog.cs" />
     <Compile Include="Services\PricingTypes.cs" />
     <Compile Include="Services\UniversalisPriceService.cs" />
+    <Compile Include="Services\UpdateService.cs" />
     <Compile Include="Storage\JsonFile.cs" />
     <Compile Include="Storage\LedgerStore.cs" />
     <Compile Include="Storage\PriceBook.cs" />

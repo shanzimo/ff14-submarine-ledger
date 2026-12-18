@@ -4,7 +4,7 @@
 
 通过 FFXIV_ACT_Plugin 的 `NetworkReceived` 网络事件识别收艇结果，保存物品明细，并结合本地商店价、Universalis 市场均价和用户手动单价估算收益。
 
-- 当前版本：**v1.3.1**（程序集版本 1.3.1.0）
+- 当前源码版本：**v1.4.0**（程序集版本 1.4.0.0，新增「检查更新」）；`release/` 中最近一次已构建的安装包为 v1.3.1，需按下方“发布新版本”重新编译打包后才能在插件内更新
 - 运行平台：.NET Framework 4.8，C# 5，AnyCPU / MSIL
 - 项目边界：不读取游戏内存、不注入或修改游戏、不主动上传账本；仅在刷新估价时按物品 ID 和大区向 Universalis 公共接口查询价格
 
@@ -15,10 +15,11 @@
 | `ACT.SubmarineLedger.sln` | 主工程解决方案（仅包含主工程） |
 | `ACT.SubmarineLedger/` | 插件源码（采集解析、控制器、存储、服务、界面） |
 | `ACT.SubmarineLedger/Resources/item-catalog.json` | 随包物品名称与商店价目录（51,228 条） |
-| `tests/` | 离线测试工程（21 项，使用独立临时目录，不读真实账本） |
+| `tests/` | 离线测试工程（23 项，使用独立临时目录，不读真实账本） |
 | `docs/山末的潜水艇收益计算器_插件交接说明.html` | 插件交接与维护说明 |
 | `docs/ACT.SubmarineLedger.UI.v1.3.1-preview.png` | 175% DPI 界面预览图（仅供看排版，不等于真实 ACT 验收） |
-| `release/ACT.SubmarineLedger.Plugin.v1.3.1.zip` | 可安装的运行时包，仅含 `ACT.SubmarineLedger.dll` 与 `item-catalog.json` |
+| `release/ACT.SubmarineLedger.Plugin.v1.3.1.zip` | 最近一次已构建的运行时包，仅含 `ACT.SubmarineLedger.dll` 与 `item-catalog.json` |
+| `update/latest.json` | 插件内更新清单：最新版本号、安装包仓库相对路径、SHA-256、更新说明 |
 
 ## 构建与测试
 
@@ -38,7 +39,26 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 & 'tests\bin\Release\ACT.SubmarineLedger.Tests.exe'
 ```
 
-预期最后一行：`测试结果：通过 21，失败 0。`
+预期最后一行：`测试结果：通过 23，失败 0。`
+
+## 插件内检查更新（v1.4.0 新增）
+
+插件状态栏右下角有「检查更新」入口。点击后从本仓库 `main` 分支读取 `update/latest.json`（主源 `raw.githubusercontent.com`，备用源 `cdn.jsdelivr.net`），与当前程序集版本比较：
+
+1. 有新版本时弹窗显示版本号与更新说明，确认后下载清单 `package` 指向的 ZIP；
+2. 校验 SHA-256、ZIP 根目录仅允许 `ACT.SubmarineLedger.dll` 与 `item-catalog.json`，并核对包内 DLL 程序集版本与清单版本一致；
+3. 替换插件目录中的两个文件。DLL 未被占用时直接替换并提示重启 ACT 生效；
+4. 若 DLL 正被 ACT 占用，则启动隐藏的 PowerShell 更新助手：等待 ACT 退出（最长 30 分钟）后替换文件并自动重启 ACT；若用户取消，暂存文件保留在 `%TEMP%\ACT.SubmarineLedger-update` 并提示手动复制路径。
+
+更新只读取本仓库的公开文件，不上传账本或任何本机数据。
+
+## 发布新版本（更新功能生效必须）
+
+1. 修改 `ACT.SubmarineLedger/Properties/AssemblyInfo.cs` 的 `AssemblyVersion` / `AssemblyFileVersion`（如 `1.4.0.0`），按要求构建并跑完全部测试；
+2. 生成运行时包 `release/ACT.SubmarineLedger.Plugin.vX.Y.Z.zip`，ZIP 根目录只放 `ACT.SubmarineLedger.dll` 与 `item-catalog.json`；
+3. 计算包 SHA-256（`certutil -hashfile release\ACT.SubmarineLedger.Plugin.vX.Y.Z.zip SHA256`）；
+4. 更新 `update/latest.json` 的 `version`、`package`、`sha256`、`notes`、`publishedAt`。`version` 与 DLL 程序集版本必须一致（四段比较，`1.4.0` 等价于 `1.4.0.0`）；
+5. 将 ZIP 与清单放在同一个提交里推送到 `main`，不要只改清单不提交 ZIP。
 
 ## 本地数据位置
 
@@ -47,6 +67,7 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 ## 已知限制
 
 - v1.3.1 已完成构建、175% 预览、离线测试，但尚未在真实 ACT 宿主中完成端到端加载与实机收艇验收。
+- v1.4.0 的「检查更新」功能尚未在真实 ACT 中端到端实测；当前 `release/` 里仍是 v1.3.1 包，需要重新编译 v1.4.0 并按“发布新版本”更新 `update/latest.json` 后，更新功能才会对已安装用户产生实际更新。
 - 默认 Opcode（探索结果 `02C3`、状态列表 `0150`）、包长度与字段偏移与游戏/解析插件版本耦合，游戏更新后需先诊断核对再修改。
 - 收艇结果包本身不含潜艇身份；仅在状态列表 30 分钟窗口内、返航时间 15 分钟窗口内且唯一候选时才自动关联艇名，否则保留“未确认”。
 

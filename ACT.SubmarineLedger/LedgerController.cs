@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.Serialization;
 using System.Text;
 using System.Threading;
@@ -32,6 +33,7 @@ namespace ACT.SubmarineLedger
 
         private readonly SubmarineCaptureEngine _captureEngine = new SubmarineCaptureEngine();
         private readonly UniversalisPriceService _priceService = new UniversalisPriceService();
+        private readonly PluginUpdateService _updateService = new PluginUpdateService();
         private readonly LedgerStore _ledgerStore;
         private readonly PriceBook _priceBook;
         private readonly SettingsStore _settingsStore;
@@ -40,9 +42,14 @@ namespace ACT.SubmarineLedger
 
         public string DataDirectory { get; private set; }
 
+        public string PluginDirectory { get; private set; }
+
         public LedgerController(string dataDirectory, string bundledCatalogPath)
         {
             DataDirectory = dataDirectory;
+            PluginDirectory = string.IsNullOrWhiteSpace(bundledCatalogPath)
+                ? string.Empty
+                : (Path.GetDirectoryName(bundledCatalogPath) ?? string.Empty);
             Directory.CreateDirectory(dataDirectory);
             _ledgerStore = new LedgerStore(Path.Combine(dataDirectory, "voyages.json"));
             _priceBook = new PriceBook(Path.Combine(dataDirectory, "prices.json"));
@@ -303,6 +310,26 @@ namespace ACT.SubmarineLedger
         {
             CsvExporter.Export(path, rows);
             RaiseStatus("CSV 已导出：" + path);
+        }
+
+        public Version CurrentVersion
+        {
+            get { return Assembly.GetExecutingAssembly().GetName().Version; }
+        }
+
+        public Task<UpdateCheckResult> CheckForUpdatesAsync()
+        {
+            return _updateService.CheckForUpdateAsync(CurrentVersion);
+        }
+
+        public Task<UpdateDownloadResult> DownloadUpdateAsync(UpdateManifest manifest)
+        {
+            return _updateService.DownloadPackageAsync(manifest);
+        }
+
+        public UpdateApplyResult InstallUpdate(UpdateDownloadResult download)
+        {
+            return _updateService.ApplyStagedUpdate(download, PluginDirectory);
         }
 
         private List<PriceRequest> GetPriceRequests()

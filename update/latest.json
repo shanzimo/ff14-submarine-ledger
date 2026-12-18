@@ -1,0 +1,7 @@
+{
+  "version": "1.3.1",
+  "package": "release/ACT.SubmarineLedger.Plugin.v1.3.1.zip",
+  "sha256": "1769d92e4ebc691a0522515b46dd6afcbc2f6bb292be531b15a64e0f12124996",
+  "notes": "v1.3.1：白粉界面、175% DPI 与窄窗口重排、收艇采集、NQ/HQ 分开估价、手动价优先、商店回收价与 CSV 导出。",
+  "publishedAt": "2026-12-18"
+}

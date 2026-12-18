@@ -10,7 +10,7 @@ using System.Windows.Forms;
 namespace ACT.SubmarineLedger.UI
 {
     /* ============================================================
-       深海小潜号主题：字体、色板、绘制工具与自绘控件
+       粉白小潜号主题（草莓粉 × 奶油白 × 薄荷）：字体、色板、绘制工具与自绘控件
        ============================================================ */
 
     internal static class LedgerFonts
@@ -81,32 +81,33 @@ namespace ACT.SubmarineLedger.UI
 
     internal static class LedgerUiTheme
     {
-        internal static readonly Color Canvas = Color.FromArgb(10, 34, 54);
-        internal static readonly Color Surface = Color.FromArgb(17, 58, 87);
-        internal static readonly Color SurfaceAlt = Color.FromArgb(15, 53, 80);
-        internal static readonly Color HeaderBg = Color.FromArgb(23, 72, 104);
-        internal static readonly Color TicketBg = Color.FromArgb(21, 69, 99);
-        internal static readonly Color Field = Color.FromArgb(11, 44, 69);
-        internal static readonly Color Inset = Color.FromArgb(14, 51, 80);
-        internal static readonly Color Stroke = Color.FromArgb(31, 88, 120);
-        internal static readonly Color Text = Color.FromArgb(242, 251, 246);
-        internal static readonly Color Muted = Color.FromArgb(169, 201, 214);
-        internal static readonly Color Accent = Color.FromArgb(255, 131, 147);
-        internal static readonly Color AccentHover = Color.FromArgb(255, 158, 170);
-        internal static readonly Color AccentPressed = Color.FromArgb(224, 104, 122);
-        internal static readonly Color AccentStrong = Color.FromArgb(255, 211, 110);
-        internal static readonly Color AccentOutline = Color.FromArgb(184, 74, 95);
-        internal static readonly Color PrimaryText = Color.FromArgb(43, 14, 22);
-        internal static readonly Color Hover = Color.FromArgb(26, 75, 104);
-        internal static readonly Color Selection = Color.FromArgb(43, 66, 94);
-        internal static readonly Color Success = Color.FromArgb(124, 242, 218);
-        internal static readonly Color Gold = Color.FromArgb(255, 211, 110);
-        internal static readonly Color Ink = Color.FromArgb(6, 24, 42);
-        internal static readonly Color SwitchBg = Color.FromArgb(12, 47, 73);
-        internal static readonly Color StatusBg = Color.FromArgb(10, 35, 56);
-        internal static readonly Color MintSoft = Color.FromArgb(169, 247, 233);
-        internal static readonly Color ShopHeader = Color.FromArgb(255, 226, 166);
-        internal static readonly Color DangerText = Color.FromArgb(255, 179, 188);
+        // 「粉白小潜号」色板：粉白为主，深梅色文字，薄荷与玫瑰金点缀
+        internal static readonly Color Canvas = Color.FromArgb(255, 245, 248);
+        internal static readonly Color Surface = Color.FromArgb(255, 255, 255);
+        internal static readonly Color SurfaceAlt = Color.FromArgb(255, 247, 250);
+        internal static readonly Color HeaderBg = Color.FromArgb(255, 228, 236);
+        internal static readonly Color TicketBg = Color.FromArgb(255, 233, 240);
+        internal static readonly Color Field = Color.FromArgb(255, 255, 255);
+        internal static readonly Color Inset = Color.FromArgb(255, 242, 246);
+        internal static readonly Color Stroke = Color.FromArgb(241, 187, 203);
+        internal static readonly Color Text = Color.FromArgb(70, 32, 47);
+        internal static readonly Color Muted = Color.FromArgb(133, 88, 106);
+        internal static readonly Color Accent = Color.FromArgb(232, 87, 127);
+        internal static readonly Color AccentHover = Color.FromArgb(245, 122, 156);
+        internal static readonly Color AccentPressed = Color.FromArgb(207, 63, 105);
+        internal static readonly Color AccentStrong = Color.FromArgb(194, 46, 94);
+        internal static readonly Color AccentOutline = Color.FromArgb(168, 40, 80);
+        internal static readonly Color PrimaryText = Color.FromArgb(62, 18, 34);
+        internal static readonly Color Hover = Color.FromArgb(255, 227, 236);
+        internal static readonly Color Selection = Color.FromArgb(255, 211, 224);
+        internal static readonly Color Success = Color.FromArgb(13, 127, 109);
+        internal static readonly Color Gold = Color.FromArgb(201, 134, 42);
+        internal static readonly Color Ink = Color.FromArgb(67, 27, 43);
+        internal static readonly Color SwitchBg = Color.FromArgb(255, 248, 250);
+        internal static readonly Color StatusBg = Color.FromArgb(255, 230, 238);
+        internal static readonly Color MintSoft = Color.FromArgb(20, 111, 97);
+        internal static readonly Color ShopHeader = Color.FromArgb(154, 78, 18);
+        internal static readonly Color DangerText = Color.FromArgb(179, 36, 63);
 
         internal static GraphicsPath RoundedRectangle(Rectangle bounds, int radius)
         {
@@ -232,9 +233,9 @@ namespace ACT.SubmarineLedger.UI
             int strokeAlpha, float strokeWidth)
         {
             RectangleF rect = new RectangleF(centerX - radius, centerY - radius, radius * 2F, radius * 2F);
-            using (SolidBrush fill = new SolidBrush(Alpha(LedgerUiTheme.Success, Math.Max(12, strokeAlpha / 4))))
+            using (SolidBrush fill = new SolidBrush(Alpha(LedgerUiTheme.Accent, Math.Max(12, strokeAlpha / 4))))
                 graphics.FillEllipse(fill, rect);
-            using (Pen pen = new Pen(Alpha(LedgerUiTheme.Success, strokeAlpha), Math.Max(1F, strokeWidth)))
+            using (Pen pen = new Pen(Alpha(LedgerUiTheme.Accent, strokeAlpha), Math.Max(1F, strokeWidth)))
                 graphics.DrawEllipse(pen, rect);
             if (radius > 3F)
             {
@@ -300,15 +301,17 @@ namespace ACT.SubmarineLedger.UI
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
             using (LinearGradientBrush background = new LinearGradientBrush(
                 new Rectangle(bounds.X, bounds.Y, bounds.Width, bounds.Height + 1),
-                Color.FromArgb(6, 24, 38), Color.FromArgb(11, 40, 62), 90F))
+                Color.FromArgb(255, 249, 251), Color.FromArgb(255, 228, 238), 90F))
                 graphics.FillRectangle(background, bounds);
 
             float width = bounds.Width;
             float height = bounds.Height;
             LedgerPaint.FillGlow(graphics, new RectangleF(bounds.Right - width * 0.55F, bounds.Top - height * 0.30F,
-                width * 0.85F, height * 0.95F), Color.FromArgb(255, 131, 147), 40);
+                width * 0.85F, height * 0.95F), Color.FromArgb(255, 150, 182), 82);
             LedgerPaint.FillGlow(graphics, new RectangleF(bounds.Left - width * 0.30F, bounds.Top + height * 0.35F,
-                width * 0.75F, height * 0.9F), Color.FromArgb(124, 242, 218), 22);
+                width * 0.75F, height * 0.9F), Color.FromArgb(140, 228, 212), 46);
+            LedgerPaint.FillGlow(graphics, new RectangleF(bounds.Left + width * 0.22F, bounds.Top - height * 0.28F,
+                width * 0.56F, height * 0.72F), Color.FromArgb(255, 226, 176), 40);
 
             // 海面气泡：位置按比例，随窗口大小自适应
             DrawBubble(graphics, bounds, 0.035F, 0.22F, 11F);
@@ -389,7 +392,7 @@ namespace ACT.SubmarineLedger.UI
                     graphics.FillEllipse(cut, -notch, Height / 2F - notch, notch * 2F, notch * 2F);
                     graphics.FillEllipse(cut, Width - notch, Height / 2F - notch, notch * 2F, notch * 2F);
                 }
-                using (Pen pen = new Pen(LedgerPaint.Alpha(LedgerUiTheme.AccentStrong, 105), 1.5F))
+                using (Pen pen = new Pen(LedgerPaint.Alpha(LedgerUiTheme.AccentStrong, 150), 1.6F))
                 {
                     pen.LineJoin = LineJoin.Round;
                     using (GraphicsPath path = LedgerPaint.Rounded(outer, radius))
@@ -400,29 +403,25 @@ namespace ACT.SubmarineLedger.UI
 
             if (_variant == LedgerCardVariant.Header)
             {
-                using (Pen pen = new Pen(LedgerPaint.Alpha(LedgerUiTheme.AccentStrong, 105), 1.5F))
+                using (Pen pen = new Pen(LedgerPaint.Alpha(LedgerUiTheme.AccentStrong, 145), 1.6F))
                 {
                     pen.LineJoin = LineJoin.Round;
                     using (GraphicsPath path = LedgerPaint.Rounded(outer, radius))
                         graphics.DrawPath(pen, path);
                 }
-                using (Pen highlight = new Pen(Color.FromArgb(22, 255, 255, 255), 1F))
+                using (Pen highlight = new Pen(Color.FromArgb(120, 255, 255, 255), 1F))
                 using (GraphicsPath inner = LedgerPaint.Rounded(new RectangleF(2.5F, 2.5F, Width - 5F, Height - 5F),
                     Math.Max(2F, radius - 2F)))
                     graphics.DrawPath(highlight, inner);
                 return;
             }
 
-            using (Pen pen = new Pen(LedgerPaint.Alpha(LedgerUiTheme.Success, 62), 1.5F))
+            using (Pen pen = new Pen(LedgerPaint.Alpha(LedgerUiTheme.Accent, 110), 1.5F))
             {
                 pen.LineJoin = LineJoin.Round;
                 using (GraphicsPath path = LedgerPaint.Rounded(outer, radius))
                     graphics.DrawPath(pen, path);
             }
-            using (Pen highlight = new Pen(Color.FromArgb(16, 255, 255, 255), 1F))
-            using (GraphicsPath inner = LedgerPaint.Rounded(new RectangleF(2.5F, 2.5F, Width - 5F, Height - 5F),
-                Math.Max(2F, radius - 2F)))
-                graphics.DrawPath(highlight, inner);
         }
 
         private void UpdateRegion()
@@ -468,7 +467,7 @@ namespace ACT.SubmarineLedger.UI
                 RectangleF highlight = new RectangleF(left + prefixWidth - 2F, top + textHeight * 0.54F,
                     markWidth + 4F, Math.Max(4F, textHeight * 0.40F));
                 using (GraphicsPath path = LedgerPaint.Rounded(highlight, Math.Max(3F, textHeight * 0.16F)))
-                using (SolidBrush brush = new SolidBrush(LedgerPaint.Alpha(LedgerUiTheme.Accent, 205)))
+                using (SolidBrush brush = new SolidBrush(LedgerPaint.Alpha(LedgerUiTheme.Accent, 105)))
                     graphics.FillPath(brush, path);
             }
 
@@ -502,7 +501,7 @@ namespace ACT.SubmarineLedger.UI
             {
                 using (SolidBrush fill = new SolidBrush(LedgerUiTheme.Field))
                     graphics.FillPath(fill, path);
-                using (Pen pen = new Pen(LedgerPaint.Alpha(LedgerUiTheme.Success, 110), 1.4F))
+                using (Pen pen = new Pen(LedgerPaint.Alpha(LedgerUiTheme.Accent, 135), 1.4F))
                     graphics.DrawPath(pen, path);
             }
             float centerY = pill.Top + pill.Height / 2F;
@@ -580,7 +579,8 @@ namespace ACT.SubmarineLedger.UI
                 return;
             }
 
-            int captionHeight = 15;
+            int captionHeight = Math.Max(15, _captionFont.Height + 1);
+            captionHeight = Math.Min(captionHeight, Math.Max(15, ClientSize.Height - Padding.Vertical - 4));
             Rectangle captionBounds = new Rectangle(Padding.Left, Padding.Top, width, captionHeight);
             Rectangle valueBounds = new Rectangle(Padding.Left, captionBounds.Bottom, width,
                 Math.Max(0, ClientSize.Height - Padding.Bottom - captionBounds.Bottom));
@@ -718,14 +718,18 @@ namespace ACT.SubmarineLedger.UI
             RectangleF card = new RectangleF(0.75F, 0.75F, Width - 1.5F, Height - 1.5F);
             float cardRadius = Math.Min(12F, card.Height / 2.4F);
 
-            Color cardFill = on ? Color.FromArgb(13, 51, 79) : LedgerUiTheme.SwitchBg;
+            Color cardFill = on
+                ? LedgerPaint.Mix(LedgerUiTheme.Surface, LedgerUiTheme.Accent, 0.13F)
+                : LedgerUiTheme.SwitchBg;
             if (_hover && Enabled)
-                cardFill = Color.FromArgb(17, 59, 88);
+                cardFill = on
+                    ? LedgerPaint.Mix(LedgerUiTheme.Surface, LedgerUiTheme.Accent, 0.20F)
+                    : LedgerUiTheme.Hover;
             Color cardBorder = on
-                ? LedgerPaint.Alpha(LedgerUiTheme.Success, 120)
-                : (_hover && Enabled ? LedgerPaint.Alpha(LedgerUiTheme.Success, 105) : LedgerUiTheme.Stroke);
+                ? LedgerPaint.Alpha(LedgerUiTheme.Accent, 165)
+                : (_hover && Enabled ? LedgerPaint.Alpha(LedgerUiTheme.Accent, 115) : LedgerUiTheme.Stroke);
             if (!Enabled)
-                cardFill = LedgerPaint.Mix(LedgerUiTheme.SwitchBg, LedgerUiTheme.Surface, 0.5F);
+                cardFill = LedgerPaint.Mix(LedgerUiTheme.SwitchBg, LedgerUiTheme.SurfaceAlt, 0.5F);
 
             using (GraphicsPath path = LedgerPaint.Rounded(card, cardRadius))
             {
@@ -740,18 +744,18 @@ namespace ACT.SubmarineLedger.UI
             float trackWidth = Math.Max(28F, trackHeight * 1.75F);
             RectangleF track = new RectangleF(9F, (Height - trackHeight) / 2F, trackWidth, trackHeight);
             Color trackFill = on
-                ? LedgerPaint.Mix(LedgerUiTheme.Field, LedgerUiTheme.Success, 0.28F)
-                : Color.FromArgb(7, 30, 46);
+                ? LedgerUiTheme.Accent
+                : Color.FromArgb(244, 213, 223);
             using (GraphicsPath trackPath = LedgerPaint.Rounded(track, trackHeight / 2F))
             {
                 using (SolidBrush fill = new SolidBrush(trackFill))
                     graphics.FillPath(fill, trackPath);
-                using (Pen pen = new Pen(on ? LedgerUiTheme.Success : LedgerUiTheme.Stroke, 1.4F))
+                using (Pen pen = new Pen(on ? LedgerUiTheme.AccentPressed : LedgerUiTheme.Stroke, 1.4F))
                     graphics.DrawPath(pen, trackPath);
             }
             float knob = trackHeight - 6F;
             float knobX = on ? track.Right - knob - 3F : track.Left + 3F;
-            using (SolidBrush knobBrush = new SolidBrush(on ? LedgerUiTheme.Success : LedgerUiTheme.Muted))
+            using (SolidBrush knobBrush = new SolidBrush(LedgerUiTheme.Surface))
                 graphics.FillEllipse(knobBrush, knobX, track.Top + 3F, knob, knob);
 
             int textLeft = (int)Math.Ceiling(track.Right + 8F);
@@ -871,8 +875,8 @@ namespace ACT.SubmarineLedger.UI
                 textColor = LedgerUiTheme.PrimaryText;
                 if (_hover)
                 {
-                    bodyTop = Color.FromArgb(255, 180, 190);
-                    bodyBottom = Color.FromArgb(255, 148, 162);
+                    bodyTop = Color.FromArgb(255, 158, 184);
+                    bodyBottom = Color.FromArgb(242, 111, 148);
                 }
                 if (_pressed)
                 {
@@ -882,28 +886,28 @@ namespace ACT.SubmarineLedger.UI
             }
             else
             {
-                bodyTop = Color.FromArgb(33, 91, 125);
-                bodyBottom = Color.FromArgb(26, 74, 105);
-                edgeColor = Color.FromArgb(6, 25, 43);
+                bodyTop = Color.FromArgb(255, 255, 255);
+                bodyBottom = Color.FromArgb(255, 240, 245);
+                edgeColor = Color.FromArgb(232, 166, 186);
                 borderColor = LedgerUiTheme.Ink;
                 textColor = LedgerUiTheme.Text;
                 if (_hover)
                 {
-                    bodyTop = Color.FromArgb(40, 106, 143);
-                    bodyBottom = Color.FromArgb(30, 84, 117);
+                    bodyTop = Color.FromArgb(255, 246, 249);
+                    bodyBottom = Color.FromArgb(255, 225, 235);
                 }
                 if (_pressed)
                 {
-                    bodyTop = Color.FromArgb(22, 66, 95);
-                    bodyBottom = Color.FromArgb(17, 56, 82);
+                    bodyTop = Color.FromArgb(255, 225, 235);
+                    bodyBottom = Color.FromArgb(255, 211, 224);
                 }
             }
 
             if (!Enabled)
             {
-                bodyTop = LedgerPaint.Mix(LedgerUiTheme.Field, LedgerUiTheme.Surface, 0.45F);
-                bodyBottom = LedgerUiTheme.Field;
-                edgeColor = LedgerUiTheme.Ink;
+                bodyTop = Color.FromArgb(255, 248, 250);
+                bodyBottom = Color.FromArgb(255, 240, 244);
+                edgeColor = LedgerUiTheme.Stroke;
                 borderColor = LedgerUiTheme.Stroke;
                 textColor = LedgerUiTheme.Muted;
             }
@@ -1000,6 +1004,9 @@ namespace ACT.SubmarineLedger.UI
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
             graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
 
+            // 柔粉光晕
+            LedgerPaint.FillGlow(graphics, new RectangleF(cx - 52F * u, cy - 46F * u, 104F * u, 96F * u), LedgerUiTheme.Accent, 38);
+
             // 气泡
             LedgerPaint.DrawBubble(graphics, cx - 40F * u, cy + 10F * u, 5.2F * u, 170, Math.Max(1.1F, 1.9F * u));
             LedgerPaint.DrawBubble(graphics, cx - 45F * u, cy - 1F * u, 3.2F * u, 150, Math.Max(1F, 1.7F * u));
@@ -1008,7 +1015,7 @@ namespace ACT.SubmarineLedger.UI
 
             // 尾鳍
             using (SolidBrush coral = new SolidBrush(LedgerUiTheme.Accent))
-            using (SolidBrush coralDark = new SolidBrush(Color.FromArgb(255, 111, 130)))
+            using (SolidBrush coralDark = new SolidBrush(LedgerUiTheme.AccentPressed))
             using (Pen ink = new Pen(LedgerUiTheme.Ink, Math.Max(1.4F, 3.8F * u)))
             {
                 ink.LineJoin = LineJoin.Round;
@@ -1031,7 +1038,7 @@ namespace ACT.SubmarineLedger.UI
             }
 
             // 螺旋桨
-            using (SolidBrush gold = new SolidBrush(LedgerUiTheme.AccentStrong))
+            using (SolidBrush gold = new SolidBrush(LedgerUiTheme.Gold))
             using (Pen ink = new Pen(LedgerUiTheme.Ink, Math.Max(1.2F, 3.2F * u)))
             {
                 graphics.FillEllipse(gold, cx - 42F * u, cy - 6F * u, 7F * u, 12F * u);
@@ -1045,7 +1052,7 @@ namespace ACT.SubmarineLedger.UI
             // 指挥塔
             RectangleF tower = new RectangleF(cx - 6F * u, cy - 19F * u, 20F * u, 12F * u);
             using (GraphicsPath towerPath = LedgerPaint.Rounded(tower, 5F * u))
-            using (SolidBrush towerFill = new SolidBrush(Color.FromArgb(255, 240, 200)))
+            using (SolidBrush towerFill = new SolidBrush(Color.FromArgb(255, 248, 250)))
             using (Pen ink = new Pen(LedgerUiTheme.Ink, Math.Max(1.3F, 3.6F * u)))
             {
                 graphics.FillPath(towerFill, towerPath);
@@ -1058,16 +1065,16 @@ namespace ACT.SubmarineLedger.UI
             {
                 using (LinearGradientBrush hullFill = new LinearGradientBrush(
                     new RectangleF(hull.X, hull.Y, hull.Width, hull.Height + 1F),
-                    Color.FromArgb(255, 243, 210), Color.FromArgb(255, 225, 160), LinearGradientMode.Vertical))
+                    Color.FromArgb(255, 253, 254), Color.FromArgb(255, 216, 228), LinearGradientMode.Vertical))
                     graphics.FillPath(hullFill, hullPath);
 
                 GraphicsState clipState = graphics.Save();
                 graphics.SetClip(hullPath, CombineMode.Intersect);
-                using (SolidBrush nose = new SolidBrush(Color.FromArgb(255, 154, 168)))
+                using (SolidBrush nose = new SolidBrush(Color.FromArgb(255, 170, 192)))
                 {
                     graphics.FillEllipse(nose, cx + 15F * u, cy - 12F * u, 46F * u, 42F * u);
                 }
-                using (SolidBrush belly = new SolidBrush(Color.FromArgb(70, 240, 184, 103)))
+                using (SolidBrush belly = new SolidBrush(Color.FromArgb(70, 255, 158, 188)))
                 {
                     graphics.FillEllipse(belly, cx - 34F * u, cy + 8F * u, 70F * u, 26F * u);
                 }
@@ -1091,7 +1098,7 @@ namespace ACT.SubmarineLedger.UI
                 graphics.DrawEllipse(ink, cx - 0.6F * u, cy - 24.6F * u, 5.2F * u, 5.2F * u);
             }
             using (SolidBrush coral = new SolidBrush(LedgerUiTheme.Accent))
-            using (SolidBrush shine = new SolidBrush(Color.FromArgb(255, 190, 198)))
+            using (SolidBrush shine = new SolidBrush(Color.FromArgb(255, 205, 219)))
             using (Pen ink = new Pen(LedgerUiTheme.Ink, Math.Max(1.4F, 3.4F * u)))
             {
                 graphics.FillEllipse(coral, cx - 7.5F * u, cy - 41.5F * u, 17F * u, 17F * u);
@@ -1100,7 +1107,7 @@ namespace ACT.SubmarineLedger.UI
             }
 
             // 舷窗
-            using (SolidBrush gold = new SolidBrush(LedgerUiTheme.AccentStrong))
+            using (SolidBrush gold = new SolidBrush(LedgerUiTheme.Gold))
             using (SolidBrush mint = new SolidBrush(LedgerUiTheme.Success))
             using (Pen ink = new Pen(LedgerUiTheme.Ink, Math.Max(1.2F, 3F * u)))
             {
@@ -1148,8 +1155,11 @@ namespace ACT.SubmarineLedger.UI
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
             graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
 
+            // 柔粉光晕
+            LedgerPaint.FillGlow(graphics, new RectangleF(cx - 46F * u, cy - 44F * u, 92F * u, 88F * u), LedgerUiTheme.Accent, 36);
+
             // 海水波纹
-            using (Pen wave = new Pen(LedgerPaint.Alpha(LedgerUiTheme.Success, 125), Math.Max(1.3F, 2.4F * u)))
+            using (Pen wave = new Pen(LedgerPaint.Alpha(LedgerUiTheme.Success, 140), Math.Max(1.3F, 2.4F * u)))
             {
                 wave.StartCap = LineCap.Round;
                 wave.EndCap = LineCap.Round;
@@ -1198,7 +1208,7 @@ namespace ACT.SubmarineLedger.UI
             // 指挥塔
             RectangleF tower = new RectangleF(cx - 6F * u, cy - 19F * u, 20F * u, 12F * u);
             using (GraphicsPath towerPath = LedgerPaint.Rounded(tower, 5F * u))
-            using (SolidBrush towerFill = new SolidBrush(Color.FromArgb(255, 240, 200)))
+            using (SolidBrush towerFill = new SolidBrush(Color.FromArgb(255, 248, 250)))
             using (Pen ink = new Pen(LedgerUiTheme.Ink, Math.Max(1.3F, 3.4F * u)))
             {
                 graphics.FillPath(towerFill, towerPath);
@@ -1229,11 +1239,11 @@ namespace ACT.SubmarineLedger.UI
             {
                 using (LinearGradientBrush hullFill = new LinearGradientBrush(
                     new RectangleF(hull.X, hull.Y, hull.Width, hull.Height + 1F),
-                    Color.FromArgb(255, 243, 210), Color.FromArgb(255, 225, 160), LinearGradientMode.Vertical))
+                    Color.FromArgb(255, 253, 254), Color.FromArgb(255, 216, 228), LinearGradientMode.Vertical))
                     graphics.FillPath(hullFill, hullPath);
                 GraphicsState clipState = graphics.Save();
                 graphics.SetClip(hullPath, CombineMode.Intersect);
-                using (SolidBrush nose = new SolidBrush(Color.FromArgb(255, 154, 168)))
+                using (SolidBrush nose = new SolidBrush(Color.FromArgb(255, 170, 192)))
                     graphics.FillEllipse(nose, cx + 15F * u, cy - 10F * u, 46F * u, 40F * u);
                 graphics.Restore(clipState);
                 using (Pen ink = new Pen(LedgerUiTheme.Ink, Math.Max(1.5F, 4F * u)))
@@ -1271,7 +1281,7 @@ namespace ACT.SubmarineLedger.UI
         }
     }
 
-    /// <summary>自绘日期选择框：深海主题的深色输入框，点击弹出月历。</summary>
+    /// <summary>自绘日期选择框：粉白主题的白色输入框，点击弹出月历。</summary>
     public sealed class LedgerDatePicker : Control
     {
         private DateTime _value = DateTime.Today;
@@ -1401,8 +1411,8 @@ namespace ACT.SubmarineLedger.UI
             calendar.MaxSelectionCount = 1;
             calendar.BackColor = LedgerUiTheme.Field;
             calendar.ForeColor = LedgerUiTheme.Text;
-            calendar.TitleBackColor = LedgerUiTheme.Surface;
-            calendar.TitleForeColor = LedgerUiTheme.Text;
+            calendar.TitleBackColor = LedgerUiTheme.Accent;
+            calendar.TitleForeColor = Color.White;
             calendar.TrailingForeColor = LedgerUiTheme.Muted;
             calendar.SetDate(_value.Date);
             calendar.Location = new Point(2, 2);
@@ -1453,8 +1463,8 @@ namespace ACT.SubmarineLedger.UI
                 using (SolidBrush fill = new SolidBrush(Enabled ? LedgerUiTheme.Field : LedgerUiTheme.SurfaceAlt))
                     graphics.FillPath(fill, path);
                 Color border = focused
-                    ? LedgerUiTheme.Success
-                    : (_hover && Enabled ? LedgerPaint.Mix(LedgerUiTheme.Stroke, LedgerUiTheme.Success, 0.5F) : LedgerUiTheme.Stroke);
+                    ? LedgerUiTheme.AccentStrong
+                    : (_hover && Enabled ? LedgerPaint.Mix(LedgerUiTheme.Stroke, LedgerUiTheme.Accent, 0.5F) : LedgerUiTheme.Stroke);
                 using (Pen pen = new Pen(border, focused ? 1.8F : 1.5F))
                     graphics.DrawPath(pen, path);
             }
@@ -1462,7 +1472,7 @@ namespace ACT.SubmarineLedger.UI
             float iconWidth = 14F;
             float iconHeight = 13F;
             RectangleF icon = new RectangleF(Width - iconWidth - 10F, (Height - iconHeight) / 2F, iconWidth, iconHeight);
-            Color iconColor = Enabled ? LedgerUiTheme.Success : LedgerUiTheme.Muted;
+            Color iconColor = Enabled ? LedgerUiTheme.Accent : LedgerUiTheme.Muted;
             using (Pen pen = new Pen(iconColor, 1.6F))
             {
                 pen.LineJoin = LineJoin.Round;
@@ -1515,7 +1525,7 @@ namespace ACT.SubmarineLedger.UI
             Graphics graphics = e.Graphics;
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
             int centerY = Height / 2;
-            using (SolidBrush glow = new SolidBrush(LedgerPaint.Alpha(LedgerUiTheme.Success, 48)))
+            using (SolidBrush glow = new SolidBrush(LedgerPaint.Alpha(LedgerUiTheme.Success, 62)))
                 graphics.FillEllipse(glow, 3F, centerY - 5.5F, 11F, 11F);
             using (SolidBrush dot = new SolidBrush(LedgerUiTheme.Success))
                 graphics.FillEllipse(dot, 6F, centerY - 2.6F, 5.2F, 5.2F);
@@ -1533,7 +1543,7 @@ namespace ACT.SubmarineLedger.UI
             : base(text)
         {
             Font = LedgerFonts.Display(10F);
-            ForeColor = Color.FromArgb(5, 43, 39);
+            ForeColor = LedgerUiTheme.AccentStrong;
             Padding = new Padding(22, 2, 12, 2);
             Margin = new Padding(6, 0, 4, 3);
             ToolTipText = "从 GitHub 仓库 shanzimo/ff14-submarine-ledger 检查并安装最新版本";
@@ -1554,20 +1564,20 @@ namespace ACT.SubmarineLedger.UI
             RectangleF outer = new RectangleF(0.5F, 0.5F + pressShift, Width - 1F, Height - 1.5F - pressShift);
             float radius = Math.Max(4F, outer.Height / 2F);
 
-            Color top = Enabled ? Color.FromArgb(166, 248, 232) : Color.FromArgb(46, 90, 98);
-            Color bottom = Enabled ? LedgerUiTheme.Success : Color.FromArgb(37, 76, 88);
-            Color edgeColor = Enabled ? Color.FromArgb(31, 124, 110) : Color.FromArgb(18, 48, 58);
+            Color top = Enabled ? Color.FromArgb(255, 255, 255) : Color.FromArgb(255, 248, 250);
+            Color bottom = Enabled ? Color.FromArgb(255, 233, 241) : Color.FromArgb(255, 240, 244);
+            Color edgeColor = Enabled ? Color.FromArgb(232, 166, 186) : LedgerUiTheme.Stroke;
             Color borderColor = Enabled ? LedgerUiTheme.Ink : LedgerUiTheme.Stroke;
-            Color textColor = Enabled ? Color.FromArgb(5, 43, 39) : LedgerUiTheme.Muted;
+            Color textColor = Enabled ? LedgerUiTheme.AccentStrong : LedgerUiTheme.Muted;
             if (Enabled && Selected)
             {
-                top = Color.FromArgb(190, 252, 240);
-                bottom = Color.FromArgb(140, 246, 226);
+                top = Color.FromArgb(255, 246, 249);
+                bottom = Color.FromArgb(255, 217, 229);
             }
             if (Enabled && Pressed)
             {
-                top = LedgerUiTheme.Success;
-                bottom = Color.FromArgb(106, 226, 204);
+                top = Color.FromArgb(255, 227, 236);
+                bottom = Color.FromArgb(255, 208, 222);
             }
 
             using (GraphicsPath fullPath = LedgerPaint.Rounded(outer, radius))
@@ -1580,7 +1590,7 @@ namespace ACT.SubmarineLedger.UI
                 graphics.DrawPath(border, fullPath);
 
             float centerY = body.Top + body.Height / 2F;
-            LedgerPaint.DrawSparkle(graphics, 12.5F, centerY - 0.5F, 5.2F, Enabled ? Color.FromArgb(8, 78, 70) : LedgerUiTheme.Muted);
+            LedgerPaint.DrawSparkle(graphics, 12.5F, centerY - 0.5F, 5.2F, Enabled ? LedgerUiTheme.Accent : LedgerUiTheme.Muted);
             Rectangle textBounds = new Rectangle(21, 0, Math.Max(0, Width - 25), Height);
             TextRenderer.DrawText(graphics, Text ?? string.Empty, Font, textBounds, textColor,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
@@ -1594,7 +1604,7 @@ namespace ACT.SubmarineLedger.UI
             Graphics graphics = e.Graphics;
             using (SolidBrush background = new SolidBrush(LedgerUiTheme.StatusBg))
                 graphics.FillRectangle(background, e.AffectedBounds);
-            using (Pen line = new Pen(LedgerPaint.Alpha(LedgerUiTheme.Success, 62), 1.4F))
+            using (Pen line = new Pen(LedgerPaint.Alpha(LedgerUiTheme.Accent, 120), 1.4F))
             {
                 line.DashStyle = DashStyle.Dash;
                 line.DashPattern = new float[] { 3F, 2.6F };
@@ -1699,15 +1709,15 @@ namespace ACT.SubmarineLedger.UI
             bool enabled = _owner != null && _owner.Enabled;
             Color fill = !enabled
                 ? LedgerUiTheme.SurfaceAlt
-                : (_hover ? Color.FromArgb(18, 62, 92) : LedgerUiTheme.Field);
+                : (_hover ? Color.FromArgb(255, 240, 245) : LedgerUiTheme.Field);
             using (SolidBrush brush = new SolidBrush(fill))
                 graphics.FillRectangle(brush, ClientRectangle);
 
-            using (Pen divider = new Pen(LedgerPaint.Alpha(LedgerUiTheme.Success, 48), 1.2F))
+            using (Pen divider = new Pen(LedgerPaint.Alpha(LedgerUiTheme.Accent, 62), 1.2F))
                 graphics.DrawLine(divider, 1F, 4F, 1F, Height - 4F);
 
             float radius = Height / 2F;
-            using (Pen border = new Pen(_hover && enabled ? LedgerUiTheme.Success : LedgerUiTheme.Stroke, 1.5F))
+            using (Pen border = new Pen(_hover && enabled ? LedgerUiTheme.Accent : LedgerUiTheme.Stroke, 1.5F))
             {
                 border.LineJoin = LineJoin.Round;
                 using (GraphicsPath path = LedgerPaint.Rounded(new RectangleF(-radius, 0.75F, Width + radius - 0.75F, Height - 1.5F), radius))
@@ -1717,7 +1727,7 @@ namespace ACT.SubmarineLedger.UI
             float cx = Width / 2F + 1F;
             float cy = Height / 2F;
             float size = Math.Max(4F, Math.Min(6.5F, Height * 0.16F));
-            using (Pen chevron = new Pen(enabled ? LedgerUiTheme.Success : LedgerUiTheme.Muted, 2F))
+            using (Pen chevron = new Pen(enabled ? LedgerUiTheme.Accent : LedgerUiTheme.Muted, 2F))
             {
                 chevron.StartCap = LineCap.Round;
                 chevron.EndCap = LineCap.Round;
@@ -1806,10 +1816,10 @@ namespace ACT.SubmarineLedger.UI
 
             if (enabled && _hotPart != 0)
             {
-                using (SolidBrush hot = new SolidBrush(LedgerPaint.Alpha(LedgerUiTheme.Success, 34)))
+                using (SolidBrush hot = new SolidBrush(LedgerPaint.Alpha(LedgerUiTheme.Accent, 36)))
                     graphics.FillRectangle(hot, 1, _hotPart == 1 ? 1 : Height / 2, Width - 2, Height / 2 - 1);
             }
-            using (Pen divider = new Pen(LedgerPaint.Alpha(LedgerUiTheme.Success, 46), 1.2F))
+            using (Pen divider = new Pen(LedgerPaint.Alpha(LedgerUiTheme.Accent, 58), 1.2F))
             {
                 graphics.DrawLine(divider, 1F, 3F, 1F, Height - 3F);
                 graphics.DrawLine(divider, 3F, Height / 2F, Width - 3F, Height / 2F);
@@ -1825,7 +1835,7 @@ namespace ACT.SubmarineLedger.UI
 
             float cx = Width / 2F + 1F;
             float size = Math.Max(3.2F, Math.Min(5F, Height * 0.12F));
-            Color arrowColor = enabled ? LedgerUiTheme.Success : LedgerUiTheme.Muted;
+            Color arrowColor = enabled ? LedgerUiTheme.Accent : LedgerUiTheme.Muted;
             using (Pen arrow = new Pen(arrowColor, 1.8F))
             {
                 arrow.StartCap = LineCap.Round;

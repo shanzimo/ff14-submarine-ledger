@@ -67,7 +67,7 @@ namespace ACT.SubmarineLedger.UI
             SetScaledBounds(refValueLabel, 262, 82, 126, 20, scale);
 
             Label priceLabel = CreateDialogLabel("手动单价（Gil）", LedgerFonts.Body(8F, FontStyle.Bold),
-                LedgerUiTheme.Success, ContentAlignment.MiddleLeft);
+                LedgerUiTheme.AccentStrong, ContentAlignment.MiddleLeft);
             SetScaledBounds(priceLabel, 22, 114, 200, 16, scale);
 
             _priceInput = new NumericUpDown();
@@ -146,7 +146,7 @@ namespace ACT.SubmarineLedger.UI
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
             float scale = _dpiScale;
 
-            // 金色描边
+            // 莓红描边
             RectangleF outer = new RectangleF(1F, 1F, Width - 2F, Height - 2F);
             float radius = Dpi(17, scale);
             using (GraphicsPath border = LedgerPaint.Rounded(outer, radius))
@@ -160,7 +160,7 @@ namespace ACT.SubmarineLedger.UI
             RectangleF coin = new RectangleF(Dpi(20, scale), Dpi(15, scale), Dpi(34, scale), Dpi(34, scale));
             LedgerPaint.DrawCoin(graphics, coin);
             LedgerPaint.DrawSparkle(graphics, coin.Right - Dpi(2, scale), coin.Top + Dpi(4, scale),
-                Math.Max(3F, 4F * scale), LedgerUiTheme.Success);
+                Math.Max(3F, 4F * scale), LedgerUiTheme.Accent);
 
             // 物品信息框
             RectangleF itemBox = new RectangleF(Dpi(20, scale), Dpi(62, scale), Dpi(380, scale), Dpi(46, scale));
@@ -168,7 +168,7 @@ namespace ACT.SubmarineLedger.UI
             {
                 using (SolidBrush fill = new SolidBrush(LedgerUiTheme.Field))
                     graphics.FillPath(fill, itemPath);
-                using (Pen dashed = new Pen(LedgerPaint.Alpha(LedgerUiTheme.Success, 95), Math.Max(1.2F, 1.3F * scale)))
+                using (Pen dashed = new Pen(LedgerPaint.Alpha(LedgerUiTheme.Accent, 135), Math.Max(1.2F, 1.3F * scale)))
                 {
                     dashed.DashStyle = DashStyle.Dash;
                     dashed.DashPattern = new float[] { 2.6F, 2.2F };

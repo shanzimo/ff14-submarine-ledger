@@ -58,8 +58,6 @@ namespace ACT.SubmarineLedger.UI
         [DllImport("user32.dll")]
         private static extern uint GetDpiForWindow(IntPtr windowHandle);
 
-        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
-        private static extern int SetWindowTheme(IntPtr windowHandle, string subAppName, string subIdList);
 
         public static int ResolveHostDpi(Control hostControl)
         {
@@ -471,10 +469,7 @@ namespace ACT.SubmarineLedger.UI
             _emptyState.BackColor = LedgerUiTheme.Surface;
             _emptyState.Visible = false;
             _grid.Controls.Add(_emptyState);
-            _grid.Resize += delegate { ThemeScrollBars(); CenterEmptyState(); };
-            _grid.HandleCreated += delegate { ThemeScrollBars(); };
-            _grid.ControlAdded += delegate { ThemeScrollBars(); };
-            _grid.VisibleChanged += delegate { ThemeScrollBars(); };
+            _grid.Resize += delegate { CenterEmptyState(); };
 
             ContextMenuStrip contextMenu = new ContextMenuStrip();
             contextMenu.BackColor = LedgerUiTheme.Field;
@@ -826,7 +821,7 @@ namespace ACT.SubmarineLedger.UI
                 LedgerUiTheme.AccentStrong);
             SetSummaryMetric(_unpricedSummary, "待估价 " + summary.UnpricedRowCount + " 条",
                 "待估价", summary.UnpricedRowCount + " 条",
-                summary.UnpricedRowCount > 0 ? LedgerUiTheme.Accent : LedgerUiTheme.Text);
+                summary.UnpricedRowCount > 0 ? LedgerUiTheme.DangerText : LedgerUiTheme.Text);
         }
 
         private void AddGridColumns()
@@ -1030,7 +1025,7 @@ namespace ACT.SubmarineLedger.UI
                     graphics.FillRectangle(accent, e.CellBounds.Left, e.CellBounds.Top, bar, e.CellBounds.Height);
             }
 
-            using (Pen separator = new Pen(LedgerPaint.Alpha(LedgerUiTheme.Muted, 46), 1F))
+            using (Pen separator = new Pen(LedgerPaint.Alpha(LedgerUiTheme.Muted, 78), 1F))
             {
                 separator.DashStyle = DashStyle.Dash;
                 separator.DashPattern = new float[] { 2.5F, 2.5F };
@@ -1074,7 +1069,7 @@ namespace ACT.SubmarineLedger.UI
             Rectangle bounds = e.CellBounds;
             using (SolidBrush background = new SolidBrush(LedgerUiTheme.HeaderBg))
                 graphics.FillRectangle(background, bounds);
-            using (Pen line = new Pen(LedgerPaint.Alpha(LedgerUiTheme.Success, 46), 1.4F))
+            using (Pen line = new Pen(LedgerPaint.Alpha(LedgerUiTheme.Accent, 120), 1.4F))
                 graphics.DrawLine(line, bounds.Left, bounds.Bottom - 1, bounds.Right, bounds.Bottom - 1);
 
             string columnName = _grid.Columns[e.ColumnIndex].Name;
@@ -1129,7 +1124,7 @@ namespace ACT.SubmarineLedger.UI
                     {
                         using (LinearGradientBrush fill = new LinearGradientBrush(
                             new Rectangle(badge.X, badge.Y, Math.Max(1, badge.Width), badge.Height + 1),
-                            Color.FromArgb(255, 170, 181), LedgerUiTheme.Accent, LinearGradientMode.Vertical))
+                            Color.FromArgb(255, 156, 180), LedgerUiTheme.Accent, LinearGradientMode.Vertical))
                             graphics.FillPath(fill, path);
                         using (Pen border = new Pen(LedgerUiTheme.Ink, 1.5F))
                             graphics.DrawPath(border, path);
@@ -1205,28 +1200,6 @@ namespace ACT.SubmarineLedger.UI
             object value = _grid.Rows[e.RowIndex].Cells[e.ColumnIndex].FormattedValue;
             if (value != null)
                 e.ToolTipText = value.ToString();
-        }
-
-        private void ThemeScrollBars()
-        {
-            if (_grid == null || !_grid.IsHandleCreated)
-                return;
-            foreach (Control child in _grid.Controls)
-            {
-                ScrollBar bar = child as ScrollBar;
-                if (bar == null || !bar.IsHandleCreated)
-                    continue;
-                try
-                {
-                    SetWindowTheme(bar.Handle, "DarkMode_Explorer", null);
-                }
-                catch (DllNotFoundException)
-                {
-                }
-                catch (EntryPointNotFoundException)
-                {
-                }
-            }
         }
 
         private void CenterEmptyState()

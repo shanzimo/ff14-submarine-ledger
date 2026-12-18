@@ -1,7 +1,7 @@
 {
-  "version": "1.5.0",
-  "package": "release/ACT.SubmarineLedger.Plugin.v1.5.0.zip",
-  "sha256": "a0b087aa389e86ef970fbfbdc0e576cc099deef2775a09bce7a1075189b6f1c1",
-  "notes": "v1.5.0：换上「深海小潜号」界面皮肤——深海底色与黄铜描边、站酷快乐体内嵌字体、小潜号吉祥物、收成单票根汇总、胶囊开关、分组表头、自绘日期选择与手动单价弹窗；适配高 DPI 与窄窗口，功能与 v1.4.1 相同。",
+  "version": "1.5.1",
+  "package": "release/ACT.SubmarineLedger.Plugin.v1.5.1.zip",
+  "sha256": "9d700a5683e4abb9c2774fe70e2f6a02e10d1b2b88a3c68f6b0eefc049700297",
+  "notes": "v1.5.1：界面主色调改为粉白——草莓粉与奶油白为主，深梅色文字，薄荷与玫瑰金点缀；小潜号、卡片、收成单、弹窗、开关与表格同步换色；修复高 DPI 下收成单小标题被裁切的问题。",
   "publishedAt": "2026-12-18"
 }

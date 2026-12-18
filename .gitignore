@@ -19,3 +19,6 @@ settings.json
 item-names.json
 diagnostics.jsonl
 initialization-error.log
+
+# 工作台预览缓存
+*.miora

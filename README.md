@@ -60,7 +60,13 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 2. 生成运行时包 `release/ACT.SubmarineLedger.Plugin.vX.Y.Z.zip`，ZIP 根目录只放 `ACT.SubmarineLedger.dll` 与 `item-catalog.json`；
 3. 计算包 SHA-256（`certutil -hashfile release\ACT.SubmarineLedger.Plugin.vX.Y.Z.zip SHA256`）；
 4. 更新 `update/latest.json` 的 `version`、`package`、`sha256`、`notes`、`publishedAt`。`version` 与 DLL 程序集版本必须一致（四段比较，`1.4.0` 等价于 `1.4.0.0`）；
-5. 将 ZIP 与清单放在同一个提交里推送到 `main`，不要只改清单不提交 ZIP。
+5. 将 ZIP 与清单放在同一个提交里推送到 `main`，不要只改清单不提交 ZIP；
+6. 打标签并推送，GitHub Actions 会校验清单与包并自动创建 Release，只上传运行时 ZIP 作为附件：
+
+```powershell
+git tag vX.Y.Z
+git push origin vX.Y.Z
+```
 
 ## 本地数据位置
 

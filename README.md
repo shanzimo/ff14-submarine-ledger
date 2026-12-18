@@ -4,7 +4,7 @@
 
 通过 FFXIV_ACT_Plugin 的 `NetworkReceived` 网络事件识别收艇结果，保存物品明细，并结合本地商店价、Universalis 市场均价和用户手动单价估算收益。
 
-- 当前源码版本：**v1.4.0**（程序集版本 1.4.0.0，新增「检查更新」）；`release/` 中最近一次已构建的安装包为 v1.3.1，需按下方“发布新版本”重新编译打包后才能在插件内更新
+- 当前版本：**v1.4.0**（程序集版本 1.4.0.0，新增「检查更新」）；`release/ACT.SubmarineLedger.Plugin.v1.4.0.zip` 为当前发布包（无调试信息，不含本机路径）
 - 运行平台：.NET Framework 4.8，C# 5，AnyCPU / MSIL
 - 项目边界：不读取游戏内存、不注入或修改游戏、不主动上传账本；仅在刷新估价时按物品 ID 和大区向 Universalis 公共接口查询价格
 
@@ -18,7 +18,8 @@
 | `tests/` | 离线测试工程（23 项，使用独立临时目录，不读真实账本） |
 | `docs/山末的潜水艇收益计算器_插件交接说明.html` | 插件交接与维护说明 |
 | `docs/ACT.SubmarineLedger.UI.v1.3.1-preview.png` | 175% DPI 界面预览图（仅供看排版，不等于真实 ACT 验收） |
-| `release/ACT.SubmarineLedger.Plugin.v1.3.1.zip` | 最近一次已构建的运行时包，仅含 `ACT.SubmarineLedger.dll` 与 `item-catalog.json` |
+| `release/ACT.SubmarineLedger.Plugin.v1.4.0.zip` | 当前发布包，仅含 `ACT.SubmarineLedger.dll` 与 `item-catalog.json` |
+| `release/ACT.SubmarineLedger.Plugin.v1.3.1.zip` | v1.3.1 历史发布包（保留不覆盖） |
 | `update/latest.json` | 插件内更新清单：最新版本号、安装包仓库相对路径、SHA-256、更新说明 |
 
 ## 构建与测试
@@ -67,7 +68,7 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 ## 已知限制
 
 - v1.3.1 已完成构建、175% 预览、离线测试，但尚未在真实 ACT 宿主中完成端到端加载与实机收艇验收。
-- v1.4.0 的「检查更新」功能尚未在真实 ACT 中端到端实测；当前 `release/` 里仍是 v1.3.1 包，需要重新编译 v1.4.0 并按“发布新版本”更新 `update/latest.json` 后，更新功能才会对已安装用户产生实际更新。
+- v1.4.0 已通过 23 项离线测试（含更新清单校验、安装包替换、延迟安装脚本与界面入口），但「检查更新」尚未在真实 ACT 宿主中完成端到端实测（真实联网检查、下载、锁定状态下自动替换并重启 ACT 仍需实机验证）。
 - 默认 Opcode（探索结果 `02C3`、状态列表 `0150`）、包长度与字段偏移与游戏/解析插件版本耦合，游戏更新后需先诊断核对再修改。
 - 收艇结果包本身不含潜艇身份；仅在状态列表 30 分钟窗口内、返航时间 15 分钟窗口内且唯一候选时才自动关联艇名，否则保留“未确认”。
 

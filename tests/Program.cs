@@ -1,0 +1,1057 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Runtime.Serialization.Json;
+using System.Text;
+using System.Windows.Forms;
+using ACT.SubmarineLedger.Capture;
+using ACT.SubmarineLedger.Models;
+using ACT.SubmarineLedger.Services;
+using ACT.SubmarineLedger.Storage;
+using ACT.SubmarineLedger.UI;
+
+namespace ACT.SubmarineLedger.Tests
+{
+    internal static class Program
+    {
+        private static int _passed;
+        private static int _failed;
+        private static string _scratchRoot;
+
+        [STAThread]
+        private static int Main()
+        {
+            _scratchRoot = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "TestScratch");
+            if (Directory.Exists(_scratchRoot))
+                Directory.Delete(_scratchRoot, true);
+            Directory.CreateDirectory(_scratchRoot);
+
+            Run("Opcode 解析", TestOpcodeParsing);
+            Run("合法收艇包与五个航点", TestValidExplorationPacket);
+            Run("畸形收艇包拒绝写入", TestMalformedExplorationPackets);
+            Run("状态列表与唯一艇名匹配", TestUniqueIdentityAssociation);
+            Run("多艇相近返航及过期状态不关联", TestAmbiguousAndStaleIdentity);
+            Run("十分钟去重与账本持久化", TestLedgerDeduplicationAndPersistence);
+            Run("NQ/HQ 物价与手动价格优先", TestPriceBook);
+            Run("控制器收艇、估价、筛选和汇总", TestControllerIntegration);
+            Run("商店静态价格与市场价格独立汇总", TestShopPriceIntegration);
+            Run("汇总金额溢出保护", TestSummaryOverflow);
+            Run("CSV 中文、逗号、引号和换行转义", TestCsvEscaping);
+            Run("物品目录与 ID 回退", TestItemCatalog);
+            Run("诊断样本默认关闭且仅本地保存", TestDiagnosticsOptIn);
+            Run("ACT 内存加载时的插件路径回退", TestPluginPathResolution);
+            Run("WinForms 界面初始化", TestLedgerPageConstruction);
+            Run("WinForms 响应式布局与表格列宽", TestLedgerPageResponsiveLayout);
+            Run("ACT 宿主 175% DPI 缩放布局", TestHostDpiScaling);
+            Run("高级设置展开、收起与保存", TestAdvancedSettingsVisibility);
+            Run("指定日期自然日边界与界面联动", TestSpecificDateFilter);
+            Run("WinForms 有数据时单元格文字完整显示", TestLedgerPagePopulatedTextLayout);
+            Run("ACT 175% 窄窗口重排与文字余量", TestCompactHostDpiLayout);
+
+            Console.WriteLine();
+            Console.WriteLine("测试结果：通过 " + _passed + "，失败 " + _failed + "。");
+            return _failed == 0 ? 0 : 1;
+        }
+
+        private static void Run(string name, Action test)
+        {
+            try
+            {
+                test();
+                _passed++;
+                Console.WriteLine("[通过] " + name);
+            }
+            catch (Exception exception)
+            {
+                _failed++;
+                Console.WriteLine("[失败] " + name);
+                Console.WriteLine(exception);
+            }
+        }
+
+        private static void TestOpcodeParsing()
+        {
+            ushort opcode;
+            AssertTrue(SubmarinePacketParser.TryParseOpcode("0x02C3", out opcode), "带 0x 的 Opcode 应可解析");
+            AssertEqual((ushort)0x02C3, opcode, "Opcode 大小写解析错误");
+            AssertTrue(SubmarinePacketParser.TryParseOpcode("0150", out opcode), "四位十六进制应可解析");
+            AssertEqual((ushort)0x0150, opcode, "状态 Opcode 解析错误");
+            AssertTrue(!SubmarinePacketParser.TryParseOpcode("XYZ", out opcode), "非法 Opcode 不应通过");
+            AssertTrue(!SubmarinePacketParser.TryParseOpcode("10000", out opcode), "超出 UInt16 的 Opcode 不应通过");
+        }
+
+        private static void TestValidExplorationPacket()
+        {
+            byte[] message = CreateResult(5);
+            VoyageRecord voyage;
+            string error;
+            AssertTrue(SubmarinePacketParser.TryParseExplorationResult(message, 0x02C3, out voyage, out error), error);
+            AssertEqual(5, voyage.Sectors.Count, "航点数量错误");
+            AssertEqual(10, voyage.Sectors.Sum(delegate(SectorRecord sector) { return sector.Items.Count; }), "物品记录数量错误");
+            AssertEqual((ushort)250, voyage.Rating, "总评级解析错误");
+            AssertEqual((ushort)120, voyage.Speed, "速度解析错误");
+            AssertEqual((byte)1, voyage.Sectors[0].SectorId, "航点 ID 解析错误");
+            AssertEqual((uint)1000, voyage.Sectors[0].Items[0].ItemId, "主物品 ID 解析错误");
+            AssertEqual((ushort)2, voyage.Sectors[0].Items[0].Quantity, "主物品数量解析错误");
+            AssertTrue(!voyage.Sectors[0].Items[0].IsHq, "主物品 NQ 标记错误");
+            AssertTrue(voyage.Sectors[0].Items[1].IsHq, "副物品 HQ 标记错误");
+            AssertEqual(64, voyage.PacketHash.Length, "收艇包应使用 SHA-256 指纹");
+        }
+
+        private static void TestMalformedExplorationPackets()
+        {
+            VoyageRecord voyage;
+            string error;
+            AssertTrue(!SubmarinePacketParser.TryParseExplorationResult(new byte[20], 0x02C3, out voyage, out error), "短包不应通过");
+
+            byte[] wrongOpcode = CreateResult(1);
+            SetUInt16(wrongOpcode, 0x12, 0x0999);
+            AssertTrue(!SubmarinePacketParser.TryParseExplorationResult(wrongOpcode, 0x02C3, out voyage, out error), "错误 Opcode 不应通过");
+
+            byte[] badItem = CreateResult(1);
+            SetUInt32(badItem, SectorOffset(0) + 0x10, 1000001);
+            AssertTrue(!SubmarinePacketParser.TryParseExplorationResult(badItem, 0x02C3, out voyage, out error), "异常物品 ID 不应通过");
+
+            byte[] badQuantity = CreateResult(1);
+            SetUInt16(badQuantity, SectorOffset(0) + 0x18, 0);
+            AssertTrue(!SubmarinePacketParser.TryParseExplorationResult(badQuantity, 0x02C3, out voyage, out error), "有物品但数量为零不应通过");
+
+            byte[] badHq = CreateResult(1);
+            badHq[SectorOffset(0) + 0x1C] = 2;
+            AssertTrue(!SubmarinePacketParser.TryParseExplorationResult(badHq, 0x02C3, out voyage, out error), "非法 HQ 标记不应通过");
+
+            byte[] occupiedEmptySector = CreateResult(1);
+            occupiedEmptySector[SectorOffset(0)] = 0;
+            AssertTrue(!SubmarinePacketParser.TryParseExplorationResult(occupiedEmptySector, 0x02C3, out voyage, out error), "空航点带物品不应通过");
+
+            byte[] noSectors = CreateResult(0);
+            AssertTrue(!SubmarinePacketParser.TryParseExplorationResult(noSectors, 0x02C3, out voyage, out error), "零航点结果不应写入");
+        }
+
+        private static void TestUniqueIdentityAssociation()
+        {
+            DateTime now = DateTime.Now;
+            SubmarineCaptureEngine engine = new SubmarineCaptureEngine();
+            CaptureOutcome status = engine.ProcessMessage(CreateStatus(new[] { now, now.AddHours(2) }), new PluginSettings(), now);
+            AssertEqual(CaptureOutcomeKind.StatusUpdated, status.Kind, "状态列表未更新");
+
+            CaptureOutcome result = engine.ProcessMessage(CreateResult(1), new PluginSettings(), now.AddSeconds(20));
+            AssertEqual(CaptureOutcomeKind.VoyageCaptured, result.Kind, "收艇结果未识别");
+            AssertEqual("测试潜艇1", result.Voyage.SubmarineName, "唯一艇名匹配错误");
+            AssertEqual(1, result.Voyage.SubmarineSlot, "潜艇槽位匹配错误");
+            AssertEqual((uint)100000, result.Voyage.RegisterTime, "注册时间匹配错误");
+            AssertEqual("返航时间唯一匹配", result.Voyage.IdentitySource, "身份来源说明错误");
+        }
+
+        private static void TestAmbiguousAndStaleIdentity()
+        {
+            DateTime now = DateTime.Now;
+            SubmarineCaptureEngine ambiguous = new SubmarineCaptureEngine();
+            ambiguous.ProcessMessage(CreateStatus(new[] { now, now.AddMinutes(2) }), new PluginSettings(), now);
+            CaptureOutcome ambiguousResult = ambiguous.ProcessMessage(CreateResult(1), new PluginSettings(), now);
+            AssertEqual("未确认", ambiguousResult.Voyage.SubmarineName, "多艇相近返航时不应猜测艇名");
+            AssertEqual(0, ambiguousResult.Voyage.SubmarineSlot, "多艇相近返航时不应填写槽位");
+
+            SubmarineCaptureEngine stale = new SubmarineCaptureEngine();
+            stale.ProcessMessage(CreateStatus(new[] { now }), new PluginSettings(), now.AddMinutes(-31));
+            CaptureOutcome staleResult = stale.ProcessMessage(CreateResult(1), new PluginSettings(), now);
+            AssertEqual("未确认", staleResult.Voyage.SubmarineName, "过期状态不应关联艇名");
+            AssertContains(staleResult.Voyage.IdentitySource, "没有近期", "过期状态应说明原因");
+        }
+
+        private static void TestLedgerDeduplicationAndPersistence()
+        {
+            string directory = NewScratch("ledger");
+            string path = Path.Combine(directory, "voyages.json");
+            LedgerStore store = new LedgerStore(path);
+            DateTime now = DateTime.Now;
+            bool duplicate;
+            AssertTrue(store.AddVoyage(NewVoyage(now, "same-hash"), out duplicate), "首条收艇记录应写入");
+            AssertTrue(!duplicate, "首条记录不应标记重复");
+            AssertTrue(!store.AddVoyage(NewVoyage(now.AddMinutes(10), "same-hash"), out duplicate), "十分钟内相同指纹应跳过");
+            AssertTrue(duplicate, "重复记录未设置标记");
+            AssertTrue(store.AddVoyage(NewVoyage(now.AddMinutes(10).AddSeconds(1), "same-hash"), out duplicate), "超过窗口的相同掉落应保留");
+            AssertEqual(2, store.Snapshot().Count, "账本记录数量错误");
+            AssertEqual(2, new LedgerStore(path).Snapshot().Count, "重新加载后账本记录丢失");
+            AssertEqual(0, Directory.GetFiles(directory, "*.tmp-*").Length, "原子保存后不应残留临时文件");
+        }
+
+        private static void TestPriceBook()
+        {
+            string directory = NewScratch("prices");
+            string path = Path.Combine(directory, "prices.json");
+            DateTime before = DateTime.Now.AddSeconds(-2);
+            PriceBook book = new PriceBook(path);
+            book.SetMarket(21792, false, 100, "陆行鸟", DateTime.Now.AddHours(-2));
+            PriceSnapshot market = book.Get(21792, false);
+            AssertEqual(100L, market.UnitPrice, "NQ 市场价错误");
+            AssertTrue(market.FetchedAt >= before, "应单独记录本地查询时间");
+
+            book.SetManual(21792, false, 250);
+            book.SetMarket(21792, false, 999, "陆行鸟", DateTime.Now);
+            AssertEqual(250L, book.Get(21792, false).UnitPrice, "市场价不应覆盖手动价");
+            AssertEqual(250L, new PriceBook(path).Get(21792, false).UnitPrice, "手动价未持久化");
+
+            book.ClearManual(21792, false);
+            AssertTrue(book.Get(21792, false) == null, "清除手动价后应等待重新估价");
+            book.SetMarket(21792, false, 150, "陆行鸟", DateTime.Now);
+            book.SetMarket(21792, true, 300, "陆行鸟", DateTime.Now);
+            AssertEqual(150L, book.Get(21792, false).UnitPrice, "NQ 价格被 HQ 覆盖");
+            AssertEqual(300L, book.Get(21792, true).UnitPrice, "HQ 价格错误");
+        }
+
+        private static void TestControllerIntegration()
+        {
+            string directory = NewScratch("controller");
+            LedgerController controller = new LedgerController(directory, Path.Combine(directory, "missing-catalog.json"));
+            PluginSettings settings = controller.GetSettings();
+            settings.AutoPriceEnabled = false;
+            controller.SaveSettings(settings);
+
+            byte[] result = CreateResult(1);
+            FillSector(result, 0, 12, 21792, 3, 0, 21793, 2, 1);
+            controller.ProcessNetworkMessage(result);
+            controller.ProcessNetworkMessage(result);
+            List<DisplayLootRow> rows = controller.GetDisplayRows(null, null, string.Empty);
+            AssertEqual(2, rows.Count, "重复收艇包不应产生重复明细");
+
+            controller.SetManualPrice(21792, false, 100);
+            controller.SetManualPrice(21793, true, 200);
+            rows = controller.GetDisplayRows(null, null, string.Empty);
+            DisplayLootRow nq = rows.Single(delegate(DisplayLootRow row) { return row.ItemId == 21792; });
+            DisplayLootRow hq = rows.Single(delegate(DisplayLootRow row) { return row.ItemId == 21793; });
+            AssertEqual(100L, nq.UnitPrice.Value, "控制器 NQ 单价错误");
+            AssertEqual(300L, nq.TotalPrice.Value, "控制器 NQ 总估值错误");
+            AssertEqual(200L, hq.UnitPrice.Value, "控制器 HQ 单价错误");
+            AssertEqual(400L, hq.TotalPrice.Value, "控制器 HQ 总估值错误");
+            AssertContains(nq.PriceSource, "手动", "手动价格来源未展示");
+
+            LedgerSummary summary = controller.Summarize(rows);
+            AssertEqual(1, summary.VoyageCount, "收艇次数汇总错误");
+            AssertEqual(2, summary.LootRowCount, "物品条数汇总错误");
+            AssertEqual(700L, summary.TotalEstimatedGil, "总估值汇总错误");
+            AssertEqual(0, summary.UnpricedRowCount, "待估价条数错误");
+            AssertEqual(1, controller.GetDisplayRows(null, null, "21792").Count, "按物品 ID 筛选失败");
+            AssertEqual(1, controller.GetDisplayRows(null, null, "物品 #21793").Count, "按回退物品名筛选失败");
+        }
+
+        private static void TestShopPriceIntegration()
+        {
+            string directory = NewScratch("shop-prices");
+            string catalogPath = Path.Combine(directory, "catalog.json");
+            ItemCatalogData catalog = new ItemCatalogData();
+            catalog.Items.Add(new ItemNameRecord { ItemId = 21792, Name = "测试主物品", ShopPrice = 16 });
+            catalog.Items.Add(new ItemNameRecord { ItemId = 21793, Name = "测试副物品", ShopPrice = 16 });
+            WriteJson(catalogPath, catalog);
+
+            LedgerController controller = new LedgerController(directory, catalogPath);
+            PluginSettings settings = controller.GetSettings();
+            settings.AutoPriceEnabled = false;
+            controller.SaveSettings(settings);
+            byte[] result = CreateResult(1);
+            FillSector(result, 0, 12, 21792, 3, 0, 21793, 2, 1);
+            controller.ProcessNetworkMessage(result);
+            controller.SetManualPrice(21792, false, 100);
+
+            List<DisplayLootRow> rows = controller.GetDisplayRows(null, null, string.Empty);
+            DisplayLootRow nq = rows.Single(delegate(DisplayLootRow row) { return row.ItemId == 21792; });
+            DisplayLootRow hq = rows.Single(delegate(DisplayLootRow row) { return row.ItemId == 21793; });
+            AssertEqual(16L, nq.ShopUnitPrice.Value, "NQ 商店静态单价错误");
+            AssertEqual(48L, nq.ShopTotalPrice.Value, "NQ 商店总价错误");
+            AssertEqual(100L, nq.UnitPrice.Value, "商店价格不应覆盖手动单价");
+            AssertEqual(300L, nq.TotalPrice.Value, "商店价格不应覆盖市场总估值");
+            AssertEqual(16L, hq.ShopUnitPrice.Value, "HQ 应使用同一物品静态商店价");
+            AssertEqual(32L, hq.ShopTotalPrice.Value, "HQ 商店总价错误");
+            AssertTrue(!hq.UnitPrice.HasValue && !hq.TotalPrice.HasValue, "商店价格不应伪造市场价");
+
+            LedgerSummary summary = controller.Summarize(rows);
+            AssertEqual(80L, summary.TotalShopGil, "商店回收汇总错误");
+            AssertEqual(300L, summary.TotalEstimatedGil, "市场估值汇总不应包含商店价格");
+            AssertEqual(1, summary.UnpricedRowCount, "有商店价但无市场价时仍应计为待估价");
+        }
+
+        private static void TestSummaryOverflow()
+        {
+            string directory = NewScratch("summary-overflow");
+            LedgerController controller = new LedgerController(directory, string.Empty);
+            List<DisplayLootRow> rows = new List<DisplayLootRow>
+            {
+                new DisplayLootRow { VoyageId = "a", TotalPrice = long.MaxValue, ShopTotalPrice = long.MaxValue },
+                new DisplayLootRow { VoyageId = "a", TotalPrice = 1, ShopTotalPrice = 1 }
+            };
+            LedgerSummary summary = controller.Summarize(rows);
+            AssertTrue(summary.HasOverflow, "总估值溢出应被标记");
+            AssertEqual(long.MaxValue, summary.TotalEstimatedGil, "溢出后应使用安全占位值");
+            AssertTrue(summary.HasShopOverflow, "商店回收金额溢出应被单独标记");
+            AssertEqual(long.MaxValue, summary.TotalShopGil, "商店金额溢出后应使用安全占位值");
+        }
+
+        private static void TestCsvEscaping()
+        {
+            string directory = NewScratch("csv");
+            string path = Path.Combine(directory, "明细.csv");
+            List<DisplayLootRow> rows = new List<DisplayLootRow>
+            {
+                new DisplayLootRow
+                {
+                    VoyageId = "v1",
+                    CollectedAt = new DateTime(2026, 12, 16, 8, 30, 0),
+                    SubmarineName = "测试艇 \"A\"",
+                    SubmarineSlot = 1,
+                    SectorId = 12,
+                    ItemId = 21792,
+                    ItemName = "中文, \"稀有\"\n物品",
+                    Quantity = 3,
+                    IsHq = false,
+                    ShopUnitPrice = 16,
+                    ShopTotalPrice = 48,
+                    UnitPrice = 100,
+                    TotalPrice = 300,
+                    PriceSource = "手动,测试"
+                }
+            };
+            CsvExporter.Export(path, rows);
+            byte[] bytes = File.ReadAllBytes(path);
+            AssertTrue(bytes.Length > 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF, "CSV 应包含 UTF-8 BOM");
+            string csv = File.ReadAllText(path, Encoding.UTF8);
+            AssertContains(csv, "\"测试艇 \"\"A\"\"\"", "潜水艇名称引号转义错误");
+            AssertContains(csv, "\"中文, \"\"稀有\"\"\n物品\"", "物品名称逗号、引号或换行转义错误");
+            AssertContains(csv, "\"手动,测试\"", "价格来源逗号转义错误");
+            AssertContains(csv, "2026-12-16 08:30:00", "CSV 时间格式错误");
+            AssertContains(csv, "商店单价Gil,商店总价Gil,市场单价Gil,市场总估值Gil", "CSV 缺少商店价格或市场列表头");
+            AssertContains(csv, "NQ,16,48,100,300", "CSV 商店价或市场价字段顺序错误");
+        }
+
+        private static void TestItemCatalog()
+        {
+            string directory = NewScratch("catalog");
+            string bundled = Path.Combine(directory, "bundled.json");
+            string cached = Path.Combine(directory, "cached.json");
+            ItemCatalogData bundledData = new ItemCatalogData();
+            bundledData.Items.Add(new ItemNameRecord { ItemId = 21792, Name = "旧名称", ShopPrice = 16 });
+            bundledData.Items.Add(new ItemNameRecord { ItemId = 1, Name = "目录物品", ShopPrice = 0 });
+            WriteJson(bundled, bundledData);
+            File.WriteAllText(cached, "{\"Items\":[{\"ItemId\":21792,\"Name\":\"新名称\"}]}", new UTF8Encoding(false));
+
+            ItemCatalog catalog = new ItemCatalog(bundled, cached);
+            AssertEqual("新名称", catalog.GetDisplayName(21792), "本地目录应覆盖内置目录");
+            AssertEqual("目录物品", catalog.GetDisplayName(1), "目录名称读取失败");
+            AssertEqual("物品 #999999", catalog.GetDisplayName(999999), "未知物品应回退到 ID");
+            AssertEqual(2, catalog.Count, "目录数量错误");
+            AssertEqual(16L, catalog.GetShopPrice(21792).Value, "旧缓存缺少商店字段时不应清除内置商店价");
+            AssertEqual(0L, catalog.GetShopPrice(1).Value, "商店价格零值应表示无回收价值");
+            AssertTrue(!catalog.GetShopPrice(999999).HasValue, "未知物品的商店价应保持未知");
+            AssertEqual(2, catalog.ShopPriceCount, "商店价格目录数量错误");
+        }
+
+        private static void TestDiagnosticsOptIn()
+        {
+            string directory = NewScratch("diagnostics");
+            LedgerController controller = new LedgerController(directory, string.Empty);
+            PluginSettings settings = controller.GetSettings();
+            settings.AutoPriceEnabled = false;
+            controller.SaveSettings(settings);
+            byte[] unknown = new byte[SubmarinePacketParser.ExplorationMessageSize];
+            SetUInt16(unknown, 0x12, 0x0999);
+            controller.ProcessNetworkMessage(unknown);
+            string path = Path.Combine(directory, "diagnostics.jsonl");
+            AssertTrue(!File.Exists(path), "默认关闭诊断时不应保存原始包");
+
+            settings.DiagnosticsEnabled = true;
+            controller.SaveSettings(settings);
+            controller.ProcessNetworkMessage(unknown);
+            AssertTrue(File.Exists(path), "开启诊断后应保存本地样本");
+            string content = File.ReadAllText(path, Encoding.UTF8);
+            AssertContains(content, "Base64", "诊断样本缺少原始包内容");
+            AssertContains(content, "0999", "诊断样本缺少消息类型");
+            AssertEqual(0, new LedgerStore(Path.Combine(directory, "voyages.json")).Snapshot().Count, "未知包不应写入收艇账本");
+        }
+
+        private static void TestPluginPathResolution()
+        {
+            string fallback = AppDomain.CurrentDomain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string assemblyFile = Path.Combine(fallback, "ACT.SubmarineLedger.dll");
+            string hostDirectory = Path.Combine(fallback, "ACT-Host");
+            string hostFile = Path.Combine(hostDirectory, "ACT.SubmarineLedger.dll");
+
+            AssertEqual(fallback, PluginPathResolver.ResolvePluginDirectory(assemblyFile, hostFile, fallback),
+                "应优先使用有效的程序集路径");
+            AssertEqual(hostDirectory, PluginPathResolver.ResolvePluginDirectory(string.Empty, hostFile, fallback),
+                "Assembly.Location 为空时应使用 ACT 提供的插件文件路径");
+            AssertEqual(fallback, PluginPathResolver.ResolvePluginDirectory(null, string.Empty, fallback),
+                "程序集和宿主路径均为空时应回退到应用目录");
+            AssertEqual(hostDirectory, PluginPathResolver.ResolvePluginDirectory("bad\0path", hostFile, fallback),
+                "非法程序集路径不应中断插件初始化");
+
+            System.Reflection.Assembly memoryAssembly = System.Reflection.Assembly.Load(
+                File.ReadAllBytes(typeof(PluginPathResolver).Assembly.Location));
+            AssertTrue(string.IsNullOrEmpty(memoryAssembly.Location), "从字节数组加载时 Assembly.Location 应为空");
+            Type memoryResolver = memoryAssembly.GetType("ACT.SubmarineLedger.PluginPathResolver", true);
+            string resolved = (string)memoryResolver.GetMethod("ResolvePluginDirectory").Invoke(
+                null, new object[] { memoryAssembly.Location, hostFile, fallback });
+            AssertEqual(hostDirectory, resolved, "真实内存程序集应使用 ACT 插件文件路径");
+        }
+
+        private static void TestLedgerPageConstruction()
+        {
+            string directory = NewScratch("ui");
+            LedgerController controller = new LedgerController(directory, string.Empty);
+            using (LedgerPage page = new LedgerPage(controller))
+            {
+                page.Width = 1280;
+                page.Height = 720;
+                page.CreateControl();
+                AssertTrue(page.Controls.Count > 0, "ACT 标签页未生成控件");
+            }
+        }
+
+        private static void TestLedgerPageResponsiveLayout()
+        {
+            string directory = NewScratch("ui-layout");
+            LedgerController controller = new LedgerController(directory, string.Empty);
+            PluginSettings settings = controller.GetSettings();
+            settings.AutoPriceEnabled = false;
+            controller.SaveSettings(settings);
+
+            using (Form host = new Form())
+            {
+                host.ClientSize = new Size(1280, 720);
+                host.ShowInTaskbar = false;
+                host.Opacity = 0D;
+                using (LedgerPage page = new LedgerPage(controller))
+                {
+                    page.Dock = DockStyle.Fill;
+                    host.Controls.Add(page);
+                    host.CreateControl();
+                    page.CreateControl();
+                    host.Show();
+
+                    Label title = FindControl<Label>(page, "TitleLabel");
+                    AssertTrue(title != null, "未找到插件标题");
+                    AssertEqual("山末的潜水艇收益计算器", title.Text, "插件显示名称错误");
+                    Label shopSummary = FindControl<Label>(page, "ShopSummary");
+                    AssertTrue(shopSummary != null && shopSummary.Text.IndexOf("商店回收", StringComparison.Ordinal) >= 0,
+                        "未找到商店回收汇总");
+                    Label shopPriceHint = FindControl<Label>(page, "ShopPriceHint");
+                    AssertTrue(shopPriceHint != null, "未找到商店价格说明");
+                    Button advancedToggle = FindControl<Button>(page, "AdvancedSettingsButton");
+                    AssertTrue(advancedToggle != null, "未找到高级设置按钮");
+                    advancedToggle.PerformClick();
+                    Application.DoEvents();
+                    string[] expectedColumns =
+                    {
+                        "colTime", "colSubmarine", "colSector", "colItemId", "colItemName", "colQuantity", "colQuality",
+                        "colShopUnitPrice", "colShopTotalPrice", "colUnitPrice", "colTotalPrice", "colPriceSource", "colPriceTime"
+                    };
+
+                    int[] widths = { 960, 1280, 1440, 1920 };
+                    foreach (int width in widths)
+                    {
+                        host.ClientSize = new Size(width, 720);
+                        host.PerformLayout();
+                        TableLayoutPanel root = FindControl<TableLayoutPanel>(page, "RootLayout");
+                        AssertTrue(root != null, "未找到根布局");
+                        root.PerformLayout();
+
+                        DataGridView grid = FindControl<DataGridView>(page, "LedgerGrid");
+                        AssertTrue(grid != null, "未找到明细表格");
+                        grid.PerformLayout();
+                        AssertEqual(DataGridViewAutoSizeColumnsMode.Fill, grid.AutoSizeColumnsMode, "表格未启用填充列宽");
+                        AssertEqual(13, grid.Columns.Count, "明细列数量错误");
+                        for (int columnIndex = 0; columnIndex < expectedColumns.Length; columnIndex++)
+                            AssertEqual(expectedColumns[columnIndex], grid.Columns[columnIndex].Name, "明细列顺序错误");
+                        AssertTrue(TextRenderer.MeasureText(title.Text, title.Font).Width + 4 <= title.ClientSize.Width,
+                            width + " 宽度下插件标题空间不足");
+                        AssertTrue(TextRenderer.MeasureText(shopPriceHint.Text, shopPriceHint.Font).Width <= shopPriceHint.ClientSize.Width,
+                            width + " 宽度下商店价格说明会折行");
+
+                        int columnTotal = 0;
+                        Font headerFont = grid.ColumnHeadersDefaultCellStyle.Font ?? grid.Font;
+                        foreach (DataGridViewColumn column in grid.Columns)
+                        {
+                            AssertTrue(column.Width >= column.MinimumWidth,
+                                width + " 宽度下列 " + column.Name + " 小于最小宽度");
+                            int requiredHeaderWidth = TextRenderer.MeasureText(column.HeaderText, headerFont).Width + 22;
+                            AssertTrue(requiredHeaderWidth <= column.Width,
+                                width + " 宽度下表头 " + column.HeaderText + " 空间不足");
+                            columnTotal += column.Width;
+                        }
+
+                        if (width >= 1440)
+                        {
+                            int availableWidth = grid.ClientSize.Width - 2;
+                            AssertTrue(Math.Abs(columnTotal - availableWidth) <= 4,
+                                width + " 宽度下表格未铺满。列宽合计 " + columnTotal + "，可用 " + availableWidth);
+                            AssertTrue(grid.Columns["colPriceTime"].Width > grid.Columns["colPriceTime"].MinimumWidth,
+                                width + " 宽度下最后一列未参与填充");
+                        }
+
+                        string[] buttonNames =
+                        {
+                            "SaveSettingsButton", "RefreshPricesButton", "ManualPriceButton", "ExportButton", "OpenDataButton", "AdvancedSettingsButton"
+                        };
+                        foreach (string buttonName in buttonNames)
+                        {
+                            Button button = FindControl<Button>(page, buttonName);
+                            AssertTrue(button != null, "未找到按钮 " + buttonName);
+                            button.Parent.PerformLayout();
+                            AssertTrue(button.Left >= 0 && button.Right <= button.Parent.ClientSize.Width,
+                                width + " 宽度下按钮 " + button.Text + " 超出容器");
+                            int requiredButtonWidth = TextRenderer.MeasureText(button.Text, button.Font).Width + 20;
+                            AssertTrue(requiredButtonWidth <= button.ClientSize.Width,
+                                width + " 宽度下按钮 " + button.Text + " 文字空间不足");
+                        }
+
+                        Label emptyState = FindControl<Label>(page, "EmptyState");
+                        AssertTrue(emptyState != null && emptyState.Visible, "空账本未显示引导提示");
+                    }
+                }
+            }
+        }
+
+        private static void TestHostDpiScaling()
+        {
+            string directory = NewScratch("host-dpi-175");
+            LedgerController controller = new LedgerController(directory, string.Empty);
+            using (Form host = new Form())
+            {
+                host.ClientSize = new Size(1680, 945);
+                host.ShowInTaskbar = false;
+                host.Opacity = 0D;
+                using (LedgerPage page = new LedgerPage(controller, 168))
+                {
+                    page.Dock = DockStyle.Fill;
+                    host.Controls.Add(page);
+                    host.CreateControl();
+                    page.CreateControl();
+                    host.Show();
+                    AssertEqual(AutoScaleMode.None, page.AutoScaleMode, "插件不应被宿主重复自动缩放");
+
+                    DataGridView grid = FindControl<DataGridView>(page, "LedgerGrid");
+                    AssertEqual(277, grid.Columns["colTime"].MinimumWidth, "175% 收取时间列宽错误");
+                    AssertEqual(252, grid.Columns["colPriceTime"].MinimumWidth, "175% 价格更新时间列宽错误");
+                    AssertEqual(63, grid.ColumnHeadersHeight, "175% 表头高度错误");
+                    TableLayoutPanel root = FindControl<TableLayoutPanel>(page, "RootLayout");
+                    AssertEqual(119, (int)root.RowStyles[0].Height, "175% 顶栏高度错误");
+                    AssertEqual(210, (int)root.RowStyles[1].Height, "175% 设置区高度错误");
+
+                    ComboBox range = FindControl<ComboBox>(page, "RangeInput");
+                    range.SelectedIndex = 4;
+                    Application.DoEvents();
+                    TableLayoutPanel dateRow = FindControl<TableLayoutPanel>(page, "SpecificDateRow");
+                    AssertTrue(dateRow.Visible, "175% 下指定日期行未展开");
+                    AssertEqual(63, (int)((TableLayoutPanel)dateRow.Parent).RowStyles[1].Height,
+                        "175% 日期行高度错误");
+                    DateTimePicker dateInput = FindControl<DateTimePicker>(page, "SpecificDateInput");
+                    AssertTrue(dateInput.Left >= 0 && dateInput.Right <= dateInput.Parent.ClientSize.Width,
+                        "175% 下日期选择器超出容器");
+
+                    DisplayLootRow row = new DisplayLootRow { ItemId = 21792, ItemName = "测试物品", IsHq = false, UnitPrice = 100 };
+                    using (ManualPriceDialog dialog = new ManualPriceDialog(row, 168))
+                    {
+                        AssertEqual(735, dialog.Width, "175% 手动价格窗口宽度错误");
+                        AssertEqual(368, dialog.Height, "175% 手动价格窗口高度错误");
+                        foreach (Button button in dialog.Controls.OfType<Button>())
+                        {
+                            AssertTrue(button.Right <= dialog.ClientSize.Width, "175% 下弹窗按钮超出窗口");
+                            AssertTrue(TextRenderer.MeasureText(button.Text, button.Font).Width + 20 <= button.Width,
+                                "175% 下弹窗按钮文字空间不足");
+                        }
+                    }
+                }
+            }
+        }
+
+        private static void TestAdvancedSettingsVisibility()
+        {
+            string directory = NewScratch("advanced-settings");
+            LedgerController controller = new LedgerController(directory, string.Empty);
+            PluginSettings settings = controller.GetSettings();
+            settings.AutoPriceEnabled = false;
+            controller.SaveSettings(settings);
+            using (Form host = new Form())
+            {
+                host.ClientSize = new Size(1280, 720);
+                host.ShowInTaskbar = false;
+                host.Opacity = 0D;
+                using (LedgerPage page = new LedgerPage(controller))
+                {
+                    page.Dock = DockStyle.Fill;
+                    host.Controls.Add(page);
+                    host.Show();
+                    TableLayoutPanel root = FindControl<TableLayoutPanel>(page, "RootLayout");
+                    TableLayoutPanel advanced = FindControl<TableLayoutPanel>(page, "AdvancedSettingsPanel");
+                    Button toggle = FindControl<Button>(page, "AdvancedSettingsButton");
+                    TextBox resultOpcode = FindControl<TextBox>(page, "ResultOpcodeInput");
+                    CheckBox autoPrice = FindControl<CheckBox>(page, "AutoPriceInput");
+                    AssertTrue(root != null && advanced != null && toggle != null && resultOpcode != null && autoPrice != null,
+                        "高级设置控件未完整创建");
+                    AssertTrue(autoPrice.Visible, "常用设置不应被折叠");
+                    AssertTrue(!advanced.Visible, "高级设置默认应收起");
+                    float collapsedHeight = root.RowStyles[1].Height;
+
+                    toggle.PerformClick();
+                    Application.DoEvents();
+                    AssertTrue(advanced.Visible && resultOpcode.Visible, "高级设置展开后内容不可见");
+                    AssertTrue(root.RowStyles[1].Height > collapsedHeight, "展开高级设置后设置区未增高");
+                    AssertEqual("收起高级", toggle.Text, "高级设置展开按钮文字错误");
+
+                    resultOpcode.Text = "02C4";
+                    toggle.PerformClick();
+                    Application.DoEvents();
+                    AssertTrue(!advanced.Visible, "高级设置再次点击后未收起");
+                    AssertEqual("02C4", resultOpcode.Text, "收起高级设置后输入值丢失");
+                    FindControl<Button>(page, "SaveSettingsButton").PerformClick();
+                    AssertEqual("02C4", controller.GetSettings().ExplorationResultOpcode,
+                        "高级设置收起后无法保存原输入值");
+                }
+            }
+        }
+
+        private static void TestSpecificDateFilter()
+        {
+            string directory = NewScratch("specific-date-filter");
+            LedgerStore store = new LedgerStore(Path.Combine(directory, "voyages.json"));
+            DateTime selectedDay = DateTime.Today.AddDays(-3);
+            AddVoyageWithLoot(store, selectedDay, "day-start", 21792, 2, false, "目标艇A");
+            AddVoyageWithLoot(store, selectedDay.AddHours(23).AddMinutes(59).AddSeconds(59), "day-end", 21793, 3, true, "目标艇B");
+            AddVoyageWithLoot(store, selectedDay.AddSeconds(-1), "previous-day", 3000, 1, false, "前日艇");
+            AddVoyageWithLoot(store, selectedDay.AddDays(1), "next-day", 4000, 1, false, "次日艇");
+
+            LedgerController controller = new LedgerController(directory, string.Empty);
+            List<DisplayLootRow> boundaryRows = controller.GetDisplayRows(selectedDay, selectedDay.AddDays(1), string.Empty);
+            AssertEqual(2, boundaryRows.Count, "指定日期应只包含当天自然日记录");
+            AssertTrue(boundaryRows.Any(delegate(DisplayLootRow row) { return row.ItemId == 21792; }), "当天 00:00 记录应包含");
+            AssertTrue(boundaryRows.Any(delegate(DisplayLootRow row) { return row.ItemId == 21793; }), "当天 23:59:59 记录应包含");
+            AssertTrue(!boundaryRows.Any(delegate(DisplayLootRow row) { return row.ItemId == 3000 || row.ItemId == 4000; }),
+                "前一天末尾和次日 00:00 不应包含");
+
+            using (Form host = new Form())
+            {
+                host.ClientSize = new Size(960, 720);
+                host.ShowInTaskbar = false;
+                host.Opacity = 0D;
+                using (LedgerPage page = new LedgerPage(controller))
+                {
+                    page.Dock = DockStyle.Fill;
+                    host.Controls.Add(page);
+                    host.CreateControl();
+                    page.CreateControl();
+                    host.Show();
+                    ComboBox range = FindControl<ComboBox>(page, "RangeInput");
+                    DateTimePicker dateInput = FindControl<DateTimePicker>(page, "SpecificDateInput");
+                    TableLayoutPanel dateRow = FindControl<TableLayoutPanel>(page, "SpecificDateRow");
+                    DataGridView grid = FindControl<DataGridView>(page, "LedgerGrid");
+                    TextBox keyword = FindControl<TextBox>(page, "KeywordInput");
+                    AssertTrue(range != null && dateInput != null && dateRow != null && grid != null && keyword != null,
+                        "指定日期筛选控件未完整创建");
+                    AssertTrue(!dateRow.Visible, "默认全部时间不应显示日期选择行");
+
+                    range.SelectedIndex = 4;
+                    dateInput.Value = selectedDay;
+                    Application.DoEvents();
+                    AssertTrue(dateRow.Visible, "选择指定日期后应显示日期选择行。范围=" + range.SelectedIndex +
+                        "，行高=" + ((TableLayoutPanel)dateRow.Parent).RowStyles[1].Height +
+                        "，父容器=" + dateRow.Parent.Visible + "，宿主=" + host.Visible);
+                    AssertEqual(2, grid.Rows.Count, "界面指定日期筛选结果错误");
+                    AssertEqual("收艇 2 次", FindControl<Label>(page, "VoyageSummary").Text, "指定日期收艇汇总错误");
+                    AssertEqual("物品明细 2 条", FindControl<Label>(page, "LootSummary").Text, "指定日期物品汇总错误");
+
+                    keyword.Text = "21792";
+                    Application.DoEvents();
+                    AssertEqual(1, grid.Rows.Count, "指定日期与关键词组合筛选失败");
+                    keyword.Clear();
+                    Application.DoEvents();
+                    AssertEqual(2, grid.Rows.Count, "清除关键词后指定日期结果未恢复");
+
+                    List<DisplayLootRow> filteredRows = new List<DisplayLootRow>();
+                    foreach (DataGridViewRow row in grid.Rows)
+                        filteredRows.Add((DisplayLootRow)row.Tag);
+                    string csvPath = Path.Combine(directory, "selected-day.csv");
+                    controller.ExportCsv(csvPath, filteredRows);
+                    string csv = File.ReadAllText(csvPath, Encoding.UTF8);
+                    AssertContains(csv, "21792", "指定日期导出缺少当天首条记录");
+                    AssertContains(csv, "21793", "指定日期导出缺少当天末条记录");
+                    AssertTrue(!csv.Contains("3000") && !csv.Contains("4000"), "指定日期导出混入其他日期记录");
+
+                    dateInput.Value = selectedDay.AddDays(1);
+                    Application.DoEvents();
+                    AssertEqual(1, grid.Rows.Count, "切换日期后结果未更新");
+                    AssertEqual((uint)4000, ((DisplayLootRow)grid.Rows[0].Tag).ItemId, "切换日期后显示了错误记录");
+
+                    range.SelectedIndex = 0;
+                    Application.DoEvents();
+                    AssertTrue(!dateRow.Visible, "恢复全部时间后日期选择行应收起");
+                    AssertEqual(4, grid.Rows.Count, "恢复全部时间后记录数量错误");
+                }
+            }
+        }
+
+        private static void TestLedgerPagePopulatedTextLayout()
+        {
+            string directory = NewScratch("ui-populated-text");
+            PriceBook prices = new PriceBook(Path.Combine(directory, "prices.json"));
+            prices.SetMarket(21792, false, 12800, "陆行鸟", DateTime.Now);
+            prices.SetMarket(21793, true, 25600, "陆行鸟", DateTime.Now);
+            LedgerController controller = new LedgerController(directory, string.Empty);
+            PluginSettings settings = controller.GetSettings();
+            settings.AutoPriceEnabled = false;
+            controller.SaveSettings(settings);
+            byte[] result = CreateResult(1);
+            FillSector(result, 0, 12, 21792, 3, 0, 21793, 2, 1);
+            DateTime identityTime = DateTime.Now;
+            controller.ProcessNetworkMessage(CreateStatus(new DateTime[] { identityTime, identityTime.AddHours(2) }));
+            controller.ProcessNetworkMessage(result);
+
+            using (Form host = new Form())
+            {
+                host.ClientSize = new Size(1280, 720);
+                host.ShowInTaskbar = false;
+                host.Opacity = 0D;
+                using (LedgerPage page = new LedgerPage(controller))
+                {
+                    page.Dock = DockStyle.Fill;
+                    host.Controls.Add(page);
+                    host.CreateControl();
+                    page.CreateControl();
+                    host.Show();
+                    ComboBox range = FindControl<ComboBox>(page, "RangeInput");
+                    DateTimePicker dateInput = FindControl<DateTimePicker>(page, "SpecificDateInput");
+                    TableLayoutPanel dateRow = FindControl<TableLayoutPanel>(page, "SpecificDateRow");
+                    range.SelectedIndex = 4;
+                    dateInput.Value = DateTime.Today;
+                    Application.DoEvents();
+                    AssertTrue(dateRow.Visible, "有数据布局测试未展开指定日期行。范围=" + range.SelectedIndex +
+                        "，行高=" + ((TableLayoutPanel)dateRow.Parent).RowStyles[1].Height +
+                        "，父容器=" + dateRow.Parent.Visible + "，宿主=" + host.Visible);
+                    Label dateLabel = FindControl<Label>(page, "SpecificDateLabel");
+                    int[] widths = { 800, 960, 1280, 1440 };
+                    foreach (int width in widths)
+                    {
+                        host.ClientSize = new Size(width, 720);
+                        host.PerformLayout();
+                        Application.DoEvents();
+                        DataGridView grid = FindControl<DataGridView>(page, "LedgerGrid");
+                        AssertTrue(grid != null, "有数据布局测试未找到明细表格");
+                        grid.PerformLayout();
+                        AssertEqual(2, grid.Rows.Count, "有数据布局测试明细数量错误");
+                        foreach (DataGridViewRow row in grid.Rows)
+                        {
+                            AssertEqual("U价·陆行鸟", ((DisplayLootRow)row.Tag).PriceSource, "市场价格来源未使用紧凑格式");
+                            AssertEqual("测试潜艇1", ((DisplayLootRow)row.Tag).SubmarineName, "自动识别艇名未写入显示模型");
+                            AssertEqual(1, ((DisplayLootRow)row.Tag).SubmarineSlot, "自动识别艇位未写入显示模型");
+                        }
+                        AssertTrue(dateInput.Left >= 0 && dateInput.Right <= dateInput.Parent.ClientSize.Width,
+                            width + " 宽度下日期选择器超出容器");
+                        AssertTrue(TextRenderer.MeasureText(dateLabel.Text, dateLabel.Font).Width <= dateLabel.ClientSize.Width,
+                            width + " 宽度下指定日期标签空间不足");
+                        foreach (DataGridViewRow row in grid.Rows)
+                        {
+                            foreach (DataGridViewCell cell in row.Cells)
+                            {
+                                string text = Convert.ToString(cell.FormattedValue);
+                                if (string.IsNullOrEmpty(text))
+                                    continue;
+                                Font font = cell.InheritedStyle.Font ?? grid.Font;
+                                int requiredWidth = TextRenderer.MeasureText(text, font).Width +
+                                    cell.InheritedStyle.Padding.Horizontal + 4;
+                                AssertTrue(requiredWidth <= cell.Size.Width,
+                                    width + " 宽度下列 " + grid.Columns[cell.ColumnIndex].Name +
+                                    " 内容未完整显示：" + text + "，需要 " + requiredWidth +
+                                    "，实际 " + cell.Size.Width);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        private static void TestCompactHostDpiLayout()
+        {
+            string directory = NewScratch("ui-compact-host-dpi");
+            PriceBook prices = new PriceBook(Path.Combine(directory, "prices.json"));
+            prices.SetMarket(21792, false, 12800, "陆行鸟", DateTime.Now);
+            prices.SetMarket(21793, true, 25600, "陆行鸟", DateTime.Now);
+            LedgerController controller = new LedgerController(directory, string.Empty);
+            PluginSettings settings = controller.GetSettings();
+            settings.AutoPriceEnabled = false;
+            controller.SaveSettings(settings);
+            byte[] result = CreateResult(1);
+            FillSector(result, 0, 12, 21792, 3, 0, 21793, 2, 1);
+            DateTime identityTime = DateTime.Now;
+            controller.ProcessNetworkMessage(CreateStatus(new DateTime[] { identityTime, identityTime.AddHours(2) }));
+            controller.ProcessNetworkMessage(result);
+
+            using (Form host = new Form())
+            {
+                host.ClientSize = new Size(960, 900);
+                host.ShowInTaskbar = false;
+                host.Opacity = 0D;
+                using (LedgerPage page = new LedgerPage(controller, 168))
+                {
+                    page.Dock = DockStyle.Fill;
+                    host.Controls.Add(page);
+                    host.Show();
+                    ComboBox range = FindControl<ComboBox>(page, "RangeInput");
+                    range.SelectedIndex = 4;
+                    FindControl<DateTimePicker>(page, "SpecificDateInput").Value = DateTime.Today;
+                    Application.DoEvents();
+
+                    int[] widths = { 960, 1280, 1680, 2041 };
+                    foreach (int width in widths)
+                    {
+                        host.ClientSize = new Size(width, 900);
+                        host.PerformLayout();
+                        Application.DoEvents();
+                        string context = width + " 宽度 / 175% DPI";
+                        string[] labelNames =
+                        {
+                            "TitleLabel", "DataCenterLabel", "EntriesLabel", "GridTitle", "RangeLabel",
+                            "KeywordLabel", "SpecificDateLabel", "SpecificDateHint"
+                        };
+                        foreach (string name in labelNames)
+                        {
+                            Label label = FindControl<Label>(page, name);
+                            AssertTrue(label != null, context + " 未找到 " + name);
+                            if (!label.Visible)
+                                continue;
+                            AssertControlInside(page, label, context + " " + name);
+                            AssertTextFits(label, 4, context + " " + name);
+                        }
+
+                        string[] buttonNames =
+                        {
+                            "SaveSettingsButton", "OpenDataButton", "AdvancedSettingsButton",
+                            "RefreshPricesButton", "ManualPriceButton", "ExportButton"
+                        };
+                        foreach (string name in buttonNames)
+                        {
+                            Button button = FindControl<Button>(page, name);
+                            AssertControlInside(page, button, context + " " + name);
+                            AssertTextFits(button, 20, context + " " + name);
+                        }
+
+                        foreach (string name in new string[] { "AutoPriceInput", "AutoIdentityInput" })
+                        {
+                            CheckBox option = FindControl<CheckBox>(page, name);
+                            AssertControlInside(page, option, context + " " + name);
+                            AssertTextFits(option, 40, context + " " + name);
+                        }
+
+                        AssertControlInside(page, range, context + " 范围下拉框");
+                        AssertTextFits(range, 44, context + " 范围下拉框");
+                        AssertTrue(FindControl<TextBox>(page, "KeywordInput").Width >= 140,
+                            context + " 关键词输入框过窄");
+                        AssertControlInside(page, FindControl<DateTimePicker>(page, "SpecificDateInput"),
+                            context + " 指定日期");
+
+                        Label settingsHint = FindControl<Label>(page, "SettingsHint");
+                        AssertTrue(settingsHint.Visible, context + " 常用状态应显示价格说明");
+                        string[] hintLines = settingsHint.Text.Split(new string[] { "\r\n" }, StringSplitOptions.None);
+                        foreach (string line in hintLines)
+                            AssertTrue(TextRenderer.MeasureText(line, settingsHint.Font).Width <= settingsHint.ClientSize.Width,
+                                context + " 价格说明行空间不足：" + line);
+                        int hintHeight = TextRenderer.MeasureText("价格说明", settingsHint.Font).Height * hintLines.Length + 4;
+                        AssertTrue(hintHeight <= settingsHint.ClientSize.Height, context + " 价格说明高度不足");
+
+                        Label market = FindControl<Label>(page, "GilSummary");
+                        using (Font valueFont = new Font("Microsoft YaHei UI", 11F, FontStyle.Bold))
+                            AssertTrue(TextRenderer.MeasureText("89,600 Gil", valueFont).Width <=
+                                market.ClientSize.Width - market.Padding.Horizontal, context + " 市场估值被省略");
+                    }
+
+                    host.ClientSize = new Size(960, 900);
+                    host.PerformLayout();
+                    Application.DoEvents();
+                    Button advancedToggle = FindControl<Button>(page, "AdvancedSettingsButton");
+                    advancedToggle.PerformClick();
+                    Application.DoEvents();
+                    AssertTrue(!FindControl<Label>(page, "SettingsHint").Visible,
+                        "紧凑高级设置展开时应收起重复价格说明");
+                    foreach (string name in new string[]
+                    {
+                        "ResultOpcodeLabel", "StatusOpcodeLabel", "ResultOpcodeInput",
+                        "StatusOpcodeInput", "DiagnosticsInput"
+                    })
+                    {
+                        Control control = FindControl<Control>(page, name);
+                        AssertTrue(control.Visible, "175% 紧凑高级设置未显示 " + name);
+                        AssertControlInside(page, control, "175% 紧凑高级设置 " + name);
+                    }
+                    DataGridView grid = FindControl<DataGridView>(page, "LedgerGrid");
+                    AssertTrue(grid.Height >= grid.ColumnHeadersHeight,
+                        "175% 紧凑高级设置展开后明细表头被挤出");
+
+                    advancedToggle.PerformClick();
+                    Application.DoEvents();
+                    AssertTrue(FindControl<Label>(page, "SettingsHint").Visible,
+                        "收起紧凑高级设置后价格说明未恢复");
+                }
+            }
+        }
+
+        private static void AssertControlInside(Control page, Control control, string context)
+        {
+            AssertTrue(control != null, context + " 控件不存在");
+            Point location = page.PointToClient(control.PointToScreen(Point.Empty));
+            AssertTrue(location.X >= 0 && location.Y >= 0 &&
+                location.X + control.Width <= page.ClientSize.Width &&
+                location.Y + control.Height <= page.ClientSize.Height,
+                context + " 超出可视区域：" + new Rectangle(location, control.Size).ToString());
+        }
+
+        private static void AssertTextFits(Control control, int extraWidth, string context)
+        {
+            int required = TextRenderer.MeasureText(control.Text, control.Font).Width + extraWidth;
+            AssertTrue(required <= control.ClientSize.Width,
+                context + " 文字空间不足，需要 " + required + "，实际 " + control.ClientSize.Width);
+        }
+
+        private static T FindControl<T>(Control parent, string name) where T : Control
+        {
+            foreach (Control child in parent.Controls)
+            {
+                T match = child as T;
+                if (match != null && child.Name == name)
+                    return match;
+                T nested = FindControl<T>(child, name);
+                if (nested != null)
+                    return nested;
+            }
+            return null;
+        }
+
+        private static void AddVoyageWithLoot(LedgerStore store, DateTime collectedAt, string hash,
+            uint itemId, ushort quantity, bool isHq, string submarineName)
+        {
+            VoyageRecord voyage = NewVoyage(collectedAt, hash);
+            voyage.SubmarineName = submarineName;
+            SectorRecord sector = new SectorRecord();
+            sector.SectorId = 12;
+            sector.Items.Add(new LootItemRecord { ItemId = itemId, Quantity = quantity, IsHq = isHq });
+            voyage.Sectors.Add(sector);
+            bool duplicate;
+            AssertTrue(store.AddVoyage(voyage, out duplicate), "测试收艇记录写入失败：" + hash);
+            AssertTrue(!duplicate, "测试收艇记录不应重复：" + hash);
+        }
+
+        private static VoyageRecord NewVoyage(DateTime collectedAt, string hash)
+        {
+            VoyageRecord voyage = new VoyageRecord();
+            voyage.CollectedAt = collectedAt;
+            voyage.PacketHash = hash;
+            return voyage;
+        }
+
+        private static byte[] CreateResult(int sectorCount)
+        {
+            byte[] message = new byte[SubmarinePacketParser.ExplorationMessageSize];
+            SetUInt16(message, 0x12, 0x02C3);
+            SetUInt16(message, SubmarinePacketParser.MessageHeaderSize, 250);
+            SetUInt16(message, SubmarinePacketParser.MessageHeaderSize + 2, 120);
+            for (int index = 0; index < sectorCount; index++)
+            {
+                FillSector(message, index, (byte)(index + 1),
+                    (uint)(1000 + index * 10), (ushort)(2 + index), 0,
+                    (uint)(2000 + index * 10), (ushort)(3 + index), 1);
+            }
+            return message;
+        }
+
+        private static void FillSector(byte[] message, int index, byte sectorId,
+            uint primaryItemId, ushort primaryQuantity, byte primaryHq,
+            uint additionalItemId, ushort additionalQuantity, byte additionalHq)
+        {
+            int offset = SectorOffset(index);
+            message[offset] = sectorId;
+            message[offset + 1] = 200;
+            message[offset + 2] = 0;
+            message[offset + 3] = 0;
+            message[offset + 5] = 0;
+            SetUInt32(message, offset + 0x0C, 12345);
+            SetUInt32(message, offset + 0x10, primaryItemId);
+            SetUInt32(message, offset + 0x14, additionalItemId);
+            SetUInt16(message, offset + 0x18, primaryQuantity);
+            SetUInt16(message, offset + 0x1A, additionalQuantity);
+            message[offset + 0x1C] = primaryHq;
+            message[offset + 0x1D] = additionalHq;
+        }
+
+        private static byte[] CreateStatus(DateTime[] returnTimes)
+        {
+            byte[] message = new byte[SubmarinePacketParser.StatusMessageSize];
+            SetUInt16(message, 0x12, 0x0150);
+            for (int index = 0; index < returnTimes.Length; index++)
+            {
+                int offset = SubmarinePacketParser.MessageHeaderSize + index * 0x3C;
+                SetUInt16(message, offset + 0x02, (ushort)(50 + index));
+                SetUInt32(message, offset + 0x04, (uint)(100000 + index));
+                SetUInt32(message, offset + 0x08, ToUnix(returnTimes[index]));
+                byte[] name = Encoding.UTF8.GetBytes("测试潜艇" + (index + 1));
+                Array.Copy(name, 0, message, offset + 0x16, name.Length);
+            }
+            return message;
+        }
+
+        private static uint ToUnix(DateTime local)
+        {
+            DateTime epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            return (uint)(local.ToUniversalTime() - epoch).TotalSeconds;
+        }
+
+        private static int SectorOffset(int index)
+        {
+            return SubmarinePacketParser.MessageHeaderSize + 0x04 + index * 0x38;
+        }
+
+        private static void SetUInt16(byte[] buffer, int offset, ushort value)
+        {
+            buffer[offset] = (byte)(value & 0xFF);
+            buffer[offset + 1] = (byte)((value >> 8) & 0xFF);
+        }
+
+        private static void SetUInt32(byte[] buffer, int offset, uint value)
+        {
+            buffer[offset] = (byte)(value & 0xFF);
+            buffer[offset + 1] = (byte)((value >> 8) & 0xFF);
+            buffer[offset + 2] = (byte)((value >> 16) & 0xFF);
+            buffer[offset + 3] = (byte)((value >> 24) & 0xFF);
+        }
+
+        private static string NewScratch(string name)
+        {
+            string path = Path.Combine(_scratchRoot, name);
+            Directory.CreateDirectory(path);
+            return path;
+        }
+
+        private static void WriteJson<T>(string path, T value)
+        {
+            using (FileStream stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                DataContractJsonSerializer serializer = new DataContractJsonSerializer(typeof(T));
+                serializer.WriteObject(stream, value);
+            }
+        }
+
+        private static void AssertTrue(bool condition, string message)
+        {
+            if (!condition)
+                throw new InvalidOperationException(message);
+        }
+
+        private static void AssertEqual<T>(T expected, T actual, string message)
+        {
+            if (!EqualityComparer<T>.Default.Equals(expected, actual))
+                throw new InvalidOperationException(message + "。期望：" + expected + "，实际：" + actual);
+        }
+
+        private static void AssertContains(string source, string expectedPart, string message)
+        {
+            if (source == null || source.IndexOf(expectedPart, StringComparison.Ordinal) < 0)
+                throw new InvalidOperationException(message + "。未找到：" + expectedPart);
+        }
+    }
+}

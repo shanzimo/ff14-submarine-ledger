@@ -1,0 +1,21 @@
+# 构建输出与临时目录
+bin/
+obj/
+TestScratch/
+.vs/
+*.user
+*.suo
+*.userprefs
+packages/
+
+# 宿主与第三方程序集（不随仓库分发）
+lib/
+*.pdb
+
+# 用户本机数据
+voyages.json
+prices.json
+settings.json
+item-names.json
+diagnostics.jsonl
+initialization-error.log

@@ -1,0 +1,1557 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+using ACT.SubmarineLedger.Models;
+
+namespace ACT.SubmarineLedger.UI
+{
+    public sealed class LedgerPage : UserControl
+    {
+        private readonly LedgerController _controller;
+        private readonly float _dpiScale;
+        private readonly DataGridView _grid;
+        private readonly ComboBox _dataCenterInput;
+        private readonly TextBox _resultOpcodeInput;
+        private readonly TextBox _statusOpcodeInput;
+        private readonly NumericUpDown _entriesInput;
+        private readonly CheckBox _autoPriceInput;
+        private readonly CheckBox _diagnosticsInput;
+        private readonly CheckBox _autoIdentityInput;
+        private readonly ComboBox _rangeInput;
+        private readonly DateTimePicker _specificDateInput;
+        private readonly TableLayoutPanel _rootLayout;
+        private readonly TableLayoutPanel _headerRow;
+        private readonly TableLayoutPanel _settingsLayout;
+        private readonly TableLayoutPanel _settingsPrimary;
+        private readonly TableLayoutPanel _settingsAdvanced;
+        private readonly TableLayoutPanel _advancedPrimary;
+        private readonly TableLayoutPanel _summaryLayout;
+        private readonly Label _headerHint;
+        private readonly Label _settingsHint;
+        private readonly Label _shopPriceHint;
+        private readonly Label _specificDateHint;
+        private readonly Button _advancedSettingsButton;
+        private readonly TableLayoutPanel _toolbar;
+        private readonly TableLayoutPanel _specificDateRow;
+        private readonly TableLayoutPanel _ledgerLayout;
+        private readonly int _hostDpi;
+        private bool _advancedVisible;
+        private bool _settingsCompact;
+        private bool _toolbarCompact;
+        private readonly TextBox _keywordInput;
+        private readonly Label _voyageSummary;
+        private readonly Label _lootSummary;
+        private readonly Label _gilSummary;
+        private readonly Label _shopSummary;
+        private readonly Label _unpricedSummary;
+        private readonly Label _emptyState;
+        private readonly ToolStripStatusLabel _statusLabel;
+        private List<DisplayLootRow> _currentRows = new List<DisplayLootRow>();
+
+        [DllImport("user32.dll")]
+        private static extern uint GetDpiForWindow(IntPtr windowHandle);
+
+        public static int ResolveHostDpi(Control hostControl)
+        {
+            int fallbackDpi = hostControl != null && hostControl.DeviceDpi > 0 ? hostControl.DeviceDpi : 96;
+            if (hostControl == null)
+                return fallbackDpi;
+            try
+            {
+                uint windowDpi = GetDpiForWindow(hostControl.Handle);
+                return windowDpi > 0 ? (int)windowDpi : fallbackDpi;
+            }
+            catch (EntryPointNotFoundException)
+            {
+                return fallbackDpi;
+            }
+        }
+
+        public LedgerPage(LedgerController controller)
+            : this(controller, 96)
+        {
+        }
+
+        public LedgerPage(LedgerController controller, int hostDpi)
+        {
+            _controller = controller;
+            _hostDpi = hostDpi > 0 ? hostDpi : 96;
+            _dpiScale = _hostDpi / 96F;
+            Dock = DockStyle.Fill;
+            AutoScaleDimensions = new SizeF(96F, 96F);
+            AutoScaleMode = AutoScaleMode.None;
+            Font = new Font("Microsoft YaHei UI", 9F);
+            BackColor = LedgerUiTheme.Canvas;
+
+            TableLayoutPanel root = new TableLayoutPanel();
+            root.Name = "RootLayout";
+            root.Dock = DockStyle.Fill;
+            root.Margin = Padding.Empty;
+            root.Padding = new Padding(14);
+            _rootLayout = root;
+            root.ColumnCount = 1;
+            root.RowCount = 4;
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 68F));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 120F));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 28F));
+
+            Panel headerCard = CreateCard("HeaderCard", new Padding(14, 6, 14, 6));
+            headerCard.Margin = new Padding(0, 0, 0, 12);
+            TableLayoutPanel headerRow = new TableLayoutPanel();
+            headerRow.Name = "HeaderRow";
+            _headerRow = headerRow;
+            headerRow.Dock = DockStyle.Fill;
+            headerRow.Margin = Padding.Empty;
+            headerRow.ColumnCount = 5;
+            headerRow.RowCount = 1;
+            headerRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 48F));
+            headerRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            headerRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 190F));
+            headerRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 108F));
+            headerRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 132F));
+            headerRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+            LedgerMark mark = new LedgerMark();
+            mark.Name = "BrandMark";
+            mark.Dock = DockStyle.Fill;
+            mark.Margin = new Padding(0, 2, 10, 2);
+            TableLayoutPanel wordmark = new TableLayoutPanel();
+            wordmark.Dock = DockStyle.Fill;
+            wordmark.Margin = Padding.Empty;
+            wordmark.ColumnCount = 1;
+            wordmark.RowCount = 2;
+            wordmark.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            wordmark.RowStyles.Add(new RowStyle(SizeType.Absolute, 24F));
+            wordmark.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            Label title = CreateLabel("山末的潜水艇收益计算器", "TitleLabel", ContentAlignment.MiddleLeft, false);
+            title.Font = new Font("Microsoft YaHei UI", 14F, FontStyle.Bold);
+            Label subtitle = CreateLabel("SHANMO  /  SUBMARINE LEDGER", "SubtitleLabel", ContentAlignment.MiddleLeft, true);
+            subtitle.Font = new Font("Microsoft YaHei UI", 8F);
+            wordmark.Controls.Add(title, 0, 0);
+            wordmark.Controls.Add(subtitle, 0, 1);
+            _headerHint = CreateLabel("本地账本  ·  自动采集", "HeaderHint", ContentAlignment.MiddleRight, true);
+            Button saveSettingsButton = CreateButton("保存设置", "SaveSettingsButton", true);
+            saveSettingsButton.Margin = new Padding(8, 4, 8, 4);
+            saveSettingsButton.Click += SaveSettings;
+            Button openDataButton = CreateButton("打开数据目录", "OpenDataButton", false);
+            openDataButton.Margin = new Padding(0, 4, 0, 4);
+            openDataButton.Click += delegate { Process.Start("explorer.exe", _controller.DataDirectory); };
+            headerRow.Controls.Add(mark, 0, 0);
+            headerRow.Controls.Add(wordmark, 1, 0);
+            headerRow.Controls.Add(_headerHint, 2, 0);
+            headerRow.Controls.Add(saveSettingsButton, 3, 0);
+            headerRow.Controls.Add(openDataButton, 4, 0);
+            headerCard.Controls.Add(headerRow);
+
+            Panel settingsCard = CreateCard("SettingsCard", new Padding(14, 10, 14, 8));
+            settingsCard.Margin = new Padding(0, 0, 0, 12);
+            TableLayoutPanel settingsLayout = new TableLayoutPanel();
+            settingsLayout.Name = "SettingsLayout";
+            _settingsLayout = settingsLayout;
+            settingsLayout.Dock = DockStyle.Fill;
+            settingsLayout.Margin = Padding.Empty;
+            settingsLayout.ColumnCount = 1;
+            settingsLayout.RowCount = 4;
+            settingsLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            settingsLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 28F));
+            settingsLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38F));
+            settingsLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 0F));
+            settingsLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+            TableLayoutPanel settingsHeader = new TableLayoutPanel();
+            settingsHeader.Dock = DockStyle.Fill;
+            settingsHeader.Margin = Padding.Empty;
+            settingsHeader.ColumnCount = 3;
+            settingsHeader.RowCount = 1;
+            settingsHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            settingsHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 230F));
+            settingsHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 116F));
+            settingsHeader.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            Label settingsTitle = CreateLabel("采集与估价", "SettingsTitle", ContentAlignment.MiddleLeft, false);
+            settingsTitle.Font = new Font("Microsoft YaHei UI", 11F, FontStyle.Bold);
+            settingsHeader.Controls.Add(settingsTitle, 0, 0);
+            settingsHeader.Controls.Add(CreateLabel("修改后使用右上角「保存设置」", "SaveHint", ContentAlignment.MiddleRight, true), 1, 0);
+            _advancedSettingsButton = CreateButton("高级设置", "AdvancedSettingsButton", false);
+            _advancedSettingsButton.Margin = new Padding(0, 0, 0, 2);
+            _advancedSettingsButton.AccessibleName = "展开或收起高级设置";
+            _advancedSettingsButton.Click += ToggleAdvancedSettings;
+            settingsHeader.Controls.Add(_advancedSettingsButton, 2, 0);
+
+            TableLayoutPanel settingsPrimary = new TableLayoutPanel();
+            settingsPrimary.Name = "SettingsPrimary";
+            _settingsPrimary = settingsPrimary;
+            settingsPrimary.Dock = DockStyle.Fill;
+            settingsPrimary.Margin = Padding.Empty;
+            settingsPrimary.ColumnCount = 7;
+            settingsPrimary.RowCount = 1;
+            settingsPrimary.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 42F));
+            settingsPrimary.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 112F));
+            settingsPrimary.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 68F));
+            settingsPrimary.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 74F));
+            settingsPrimary.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160F));
+            settingsPrimary.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150F));
+            settingsPrimary.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            settingsPrimary.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+            _dataCenterInput = new ComboBox();
+            _dataCenterInput.Name = "DataCenterInput";
+            _dataCenterInput.AccessibleName = "Universalis 大区";
+            _dataCenterInput.DropDownStyle = ComboBoxStyle.DropDownList;
+            _dataCenterInput.Items.AddRange(new object[] { "陆行鸟", "莫古力", "猫小胖", "豆豆柴" });
+            ConfigureInput(_dataCenterInput);
+            _entriesInput = new NumericUpDown { Name = "EntriesInput", Minimum = 5, Maximum = 100, Value = 20, AccessibleName = "成交样本数量" };
+            ConfigureInput(_entriesInput);
+            _autoPriceInput = CreateOption("收艇后自动估价", "AutoPriceInput");
+            _autoIdentityInput = CreateOption("自动识别艇名", "AutoIdentityInput");
+            _autoIdentityInput.AccessibleName = "自动识别潜水艇名称，仅在返航时间唯一匹配时填写";
+
+            settingsPrimary.Controls.Add(CreateLabel("大区", "DataCenterLabel", ContentAlignment.MiddleLeft, true), 0, 0);
+            settingsPrimary.Controls.Add(_dataCenterInput, 1, 0);
+            settingsPrimary.Controls.Add(CreateLabel("成交样本", "EntriesLabel", ContentAlignment.MiddleLeft, true), 2, 0);
+            settingsPrimary.Controls.Add(_entriesInput, 3, 0);
+            settingsPrimary.Controls.Add(_autoPriceInput, 4, 0);
+            settingsPrimary.Controls.Add(_autoIdentityInput, 5, 0);
+
+            TableLayoutPanel settingsAdvanced = new TableLayoutPanel();
+            settingsAdvanced.Name = "AdvancedSettingsPanel";
+            _settingsAdvanced = settingsAdvanced;
+            settingsAdvanced.Dock = DockStyle.Fill;
+            settingsAdvanced.Margin = Padding.Empty;
+            settingsAdvanced.ColumnCount = 1;
+            settingsAdvanced.RowCount = 2;
+            settingsAdvanced.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            settingsAdvanced.RowStyles.Add(new RowStyle(SizeType.Absolute, 38F));
+            settingsAdvanced.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+            TableLayoutPanel advancedPrimary = new TableLayoutPanel();
+            advancedPrimary.Name = "AdvancedPrimary";
+            _advancedPrimary = advancedPrimary;
+            advancedPrimary.Dock = DockStyle.Fill;
+            advancedPrimary.Margin = Padding.Empty;
+            advancedPrimary.ColumnCount = 7;
+            advancedPrimary.RowCount = 1;
+            advancedPrimary.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 88F));
+            advancedPrimary.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 68F));
+            advancedPrimary.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 88F));
+            advancedPrimary.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 68F));
+            advancedPrimary.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160F));
+            advancedPrimary.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            advancedPrimary.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 200F));
+            advancedPrimary.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+            _resultOpcodeInput = new TextBox { Name = "ResultOpcodeInput", Text = "02C3", AccessibleName = "探索结果 Opcode" };
+            _statusOpcodeInput = new TextBox { Name = "StatusOpcodeInput", Text = "0150", AccessibleName = "状态列表 Opcode" };
+            ConfigureInput(_resultOpcodeInput);
+            ConfigureInput(_statusOpcodeInput);
+            _diagnosticsInput = CreateOption("保存诊断样本", "DiagnosticsInput");
+            advancedPrimary.Controls.Add(CreateLabel("结果 Opcode", "ResultOpcodeLabel", ContentAlignment.MiddleLeft, true), 0, 0);
+            advancedPrimary.Controls.Add(_resultOpcodeInput, 1, 0);
+            advancedPrimary.Controls.Add(CreateLabel("状态 Opcode", "StatusOpcodeLabel", ContentAlignment.MiddleLeft, true), 2, 0);
+            advancedPrimary.Controls.Add(_statusOpcodeInput, 3, 0);
+            advancedPrimary.Controls.Add(_diagnosticsInput, 4, 0);
+            _shopPriceHint = CreateLabel("商店静态价 · NQ/HQ 同价", "ShopPriceHint", ContentAlignment.MiddleRight, true);
+            advancedPrimary.Controls.Add(_shopPriceHint, 6, 0);
+            settingsAdvanced.Controls.Add(advancedPrimary, 0, 0);
+            settingsAdvanced.Controls.Add(CreateLabel("Opcode 使用四位十六进制；诊断样本仅保存在本地", "AdvancedHint", ContentAlignment.MiddleLeft, true), 0, 1);
+            settingsAdvanced.Visible = false;
+
+            _settingsHint = CreateLabel(
+                "市场：Universalis 近期平均成交价，NQ/HQ 分开估价，手动单价优先  ·  商店：Item.PriceLow 本地静态数据",
+                "SettingsHint", ContentAlignment.MiddleLeft, true);
+            _settingsHint.Font = new Font("Microsoft YaHei UI", 8.5F);
+            settingsLayout.Controls.Add(settingsHeader, 0, 0);
+            settingsLayout.Controls.Add(settingsPrimary, 0, 1);
+            settingsLayout.Controls.Add(settingsAdvanced, 0, 2);
+            settingsLayout.Controls.Add(_settingsHint, 0, 3);
+            settingsCard.Controls.Add(settingsLayout);
+
+            TableLayoutPanel toolbar = new TableLayoutPanel();
+            toolbar.Name = "Toolbar";
+            toolbar.Dock = DockStyle.Fill;
+            toolbar.Margin = new Padding(0, 0, 0, 8);
+            toolbar.ColumnCount = 8;
+            toolbar.RowCount = 2;
+            toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100F));
+            toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 42F));
+            toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 104F));
+            toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 58F));
+            toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 104F));
+            toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 124F));
+            toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 124F));
+            toolbar.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            toolbar.RowStyles.Add(new RowStyle(SizeType.Absolute, 0F));
+            _toolbar = toolbar;
+
+            _rangeInput = new ComboBox { Name = "RangeInput", DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "时间范围" };
+            _rangeInput.Items.AddRange(new object[] { "全部时间", "今天", "近 7 天", "近 30 天", "指定日期" });
+            ConfigureInput(_rangeInput);
+            _rangeInput.SelectedIndex = 0;
+            _rangeInput.SelectedIndexChanged += delegate { UpdateSpecificDateVisibility(); RefreshGrid(); };
+
+            _keywordInput = new TextBox { Name = "KeywordInput", AccessibleName = "按艇名、物品 ID 或物品名称筛选" };
+            ConfigureInput(_keywordInput);
+            _keywordInput.TextChanged += delegate { RefreshGrid(); };
+
+            Button refreshPricesButton = CreateButton("刷新物价", "RefreshPricesButton", false);
+            refreshPricesButton.Click += delegate { _controller.QueuePriceRefresh(true); };
+            Button manualPriceButton = CreateButton("设置手动单价", "ManualPriceButton", false);
+            manualPriceButton.Click += delegate { EditSelectedManualPrice(); };
+            Button exportButton = CreateButton("导出当前明细", "ExportButton", false);
+            exportButton.Margin = new Padding(0, 3, 0, 3);
+            exportButton.Click += ExportCsv;
+
+            Label gridTitle = CreateLabel("收艇明细", "GridTitle", ContentAlignment.MiddleLeft, false);
+            gridTitle.Font = new Font("Microsoft YaHei UI", 11F, FontStyle.Bold);
+            toolbar.Controls.Add(gridTitle, 0, 0);
+            toolbar.Controls.Add(CreateLabel("范围", "RangeLabel", ContentAlignment.MiddleLeft, true), 1, 0);
+            toolbar.Controls.Add(_rangeInput, 2, 0);
+            toolbar.Controls.Add(CreateLabel("关键词", "KeywordLabel", ContentAlignment.MiddleLeft, true), 3, 0);
+            toolbar.Controls.Add(_keywordInput, 4, 0);
+            toolbar.Controls.Add(refreshPricesButton, 5, 0);
+            toolbar.Controls.Add(manualPriceButton, 6, 0);
+            toolbar.Controls.Add(exportButton, 7, 0);
+
+            _specificDateRow = new TableLayoutPanel();
+            _specificDateRow.Name = "SpecificDateRow";
+            _specificDateRow.Dock = DockStyle.Fill;
+            _specificDateRow.Margin = Padding.Empty;
+            _specificDateRow.ColumnCount = 3;
+            _specificDateRow.RowCount = 1;
+            _specificDateRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 142F));
+            _specificDateRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150F));
+            _specificDateRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            _specificDateRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            _specificDateRow.Controls.Add(CreateLabel("指定日期", "SpecificDateLabel", ContentAlignment.MiddleRight, true), 0, 0);
+            _specificDateInput = new DateTimePicker();
+            _specificDateInput.Name = "SpecificDateInput";
+            _specificDateInput.AccessibleName = "指定收艇日期";
+            _specificDateInput.Format = DateTimePickerFormat.Custom;
+            _specificDateInput.CustomFormat = "yyyy-MM-dd";
+            _specificDateInput.Value = DateTime.Today;
+            _specificDateInput.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            _specificDateInput.Margin = new Padding(0, 1, 8, 3);
+            _specificDateInput.CalendarForeColor = LedgerUiTheme.Text;
+            _specificDateInput.CalendarMonthBackground = LedgerUiTheme.Field;
+            _specificDateInput.CalendarTitleBackColor = LedgerUiTheme.Surface;
+            _specificDateInput.CalendarTitleForeColor = LedgerUiTheme.Text;
+            _specificDateInput.CalendarTrailingForeColor = LedgerUiTheme.Muted;
+            _specificDateInput.ValueChanged += delegate
+            {
+                if (_rangeInput.SelectedIndex == 4)
+                    RefreshGrid();
+            };
+            _specificDateRow.Controls.Add(_specificDateInput, 1, 0);
+            _specificDateHint = CreateLabel("按本地自然日统计", "SpecificDateHint", ContentAlignment.MiddleLeft, true);
+            _specificDateRow.Controls.Add(_specificDateHint, 2, 0);
+            _specificDateRow.Visible = false;
+            toolbar.Controls.Add(_specificDateRow, 0, 1);
+            toolbar.SetColumnSpan(_specificDateRow, 8);
+
+            Panel summaryCard = CreateInset("SummaryPanel", new Padding(4));
+            summaryCard.Margin = new Padding(0, 0, 0, 8);
+            TableLayoutPanel summaryLayout = new TableLayoutPanel();
+            _summaryLayout = summaryLayout;
+            summaryLayout.Dock = DockStyle.Fill;
+            summaryLayout.Margin = Padding.Empty;
+            summaryLayout.BackColor = LedgerUiTheme.Inset;
+            summaryLayout.ColumnCount = 5;
+            summaryLayout.RowCount = 1;
+            summaryLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            for (int index = 0; index < 5; index++)
+                summaryLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20F));
+            _voyageSummary = CreateSummaryLabel(summaryLayout, "收艇 0 次", "VoyageSummary", false);
+            _lootSummary = CreateSummaryLabel(summaryLayout, "物品明细 0 条", "LootSummary", false);
+            _gilSummary = CreateSummaryLabel(summaryLayout, "市场估值 0 Gil", "GilSummary", true);
+            _shopSummary = CreateSummaryLabel(summaryLayout, "商店回收 0 Gil", "ShopSummary", true);
+            _unpricedSummary = CreateSummaryLabel(summaryLayout, "待估价 0 条", "UnpricedSummary", false);
+            summaryCard.Controls.Add(summaryLayout);
+
+            _grid = new DataGridView();
+            _grid.Name = "LedgerGrid";
+            _grid.AccessibleName = "收艇物品明细";
+            _grid.Dock = DockStyle.Fill;
+            _grid.Margin = Padding.Empty;
+            _grid.AllowUserToAddRows = false;
+            _grid.AllowUserToDeleteRows = false;
+            _grid.AllowUserToResizeRows = false;
+            _grid.AllowUserToOrderColumns = false;
+            _grid.AutoGenerateColumns = false;
+            _grid.ReadOnly = true;
+            _grid.MultiSelect = false;
+            _grid.RowHeadersVisible = false;
+            _grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+            _grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+            _grid.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.None;
+            _grid.ScrollBars = ScrollBars.Both;
+            _grid.ShowCellToolTips = true;
+            _grid.BackgroundColor = LedgerUiTheme.Surface;
+            _grid.GridColor = LedgerUiTheme.Stroke;
+            _grid.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
+            _grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
+            _grid.RowHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
+            _grid.BorderStyle = BorderStyle.None;
+            _grid.EnableHeadersVisualStyles = false;
+            _grid.ColumnHeadersHeight = 36;
+            _grid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
+            _grid.ColumnHeadersDefaultCellStyle.BackColor = LedgerUiTheme.Inset;
+            _grid.ColumnHeadersDefaultCellStyle.ForeColor = LedgerUiTheme.Muted;
+            _grid.ColumnHeadersDefaultCellStyle.Font = new Font("Microsoft YaHei UI", 8.5F, FontStyle.Bold);
+            _grid.ColumnHeadersDefaultCellStyle.Padding = new Padding(7, 0, 7, 0);
+            _grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = LedgerUiTheme.Inset;
+            _grid.ColumnHeadersDefaultCellStyle.SelectionForeColor = LedgerUiTheme.Muted;
+            _grid.DefaultCellStyle.BackColor = LedgerUiTheme.Surface;
+            _grid.DefaultCellStyle.ForeColor = LedgerUiTheme.Text;
+            _grid.DefaultCellStyle.SelectionBackColor = LedgerUiTheme.Selection;
+            _grid.DefaultCellStyle.SelectionForeColor = LedgerUiTheme.Text;
+            _grid.DefaultCellStyle.Padding = new Padding(7, 0, 7, 0);
+            _grid.AlternatingRowsDefaultCellStyle.BackColor = LedgerUiTheme.SurfaceAlt;
+            _grid.RowTemplate.Height = 30;
+            _grid.CellDoubleClick += delegate { EditSelectedManualPrice(); };
+            _grid.CellPainting += GridCellPainting;
+            _grid.CellToolTipTextNeeded += GridCellToolTipTextNeeded;
+            AddGridColumns();
+            _grid.Columns["colShopTotalPrice"].DefaultCellStyle.ForeColor = LedgerUiTheme.Gold;
+            _grid.Columns["colTotalPrice"].DefaultCellStyle.ForeColor = LedgerUiTheme.AccentStrong;
+
+            _emptyState = new LedgerEmptyStateLabel();
+            _emptyState.Name = "EmptyState";
+            _emptyState.Text = "暂无收艇明细\r\n收取潜水艇后，物品与估值会显示在这里";
+            _emptyState.TextAlign = ContentAlignment.MiddleCenter;
+            _emptyState.Font = new Font("Microsoft YaHei UI", 10F);
+            _emptyState.ForeColor = LedgerUiTheme.Muted;
+            _emptyState.BackColor = LedgerUiTheme.Surface;
+            _emptyState.Visible = false;
+            _grid.Controls.Add(_emptyState);
+            _grid.Resize += delegate { CenterEmptyState(); };
+
+            ContextMenuStrip contextMenu = new ContextMenuStrip();
+            contextMenu.BackColor = LedgerUiTheme.Field;
+            contextMenu.ForeColor = LedgerUiTheme.Text;
+            contextMenu.ShowImageMargin = false;
+            ToolStripMenuItem editPriceItem = new ToolStripMenuItem("设置手动单价");
+            editPriceItem.Click += delegate { EditSelectedManualPrice(); };
+            ToolStripMenuItem clearPriceItem = new ToolStripMenuItem("清除手动单价");
+            clearPriceItem.Click += delegate { ClearSelectedManualPrice(); };
+            contextMenu.Items.Add(editPriceItem);
+            contextMenu.Items.Add(clearPriceItem);
+            foreach (ToolStripItem item in contextMenu.Items)
+            {
+                item.BackColor = LedgerUiTheme.Field;
+                item.ForeColor = LedgerUiTheme.Text;
+            }
+            _grid.ContextMenuStrip = contextMenu;
+
+            StatusStrip statusStrip = new StatusStrip();
+            statusStrip.Name = "StatusStrip";
+            statusStrip.Dock = DockStyle.Fill;
+            statusStrip.Margin = Padding.Empty;
+            statusStrip.BackColor = LedgerUiTheme.Canvas;
+            statusStrip.GripStyle = ToolStripGripStyle.Hidden;
+            statusStrip.SizingGrip = false;
+            statusStrip.Renderer = new LedgerStatusStripRenderer();
+            statusStrip.Font = new Font("Microsoft YaHei UI", 8.5F);
+            _statusLabel = new ToolStripStatusLabel("插件已初始化，等待收艇数据");
+            _statusLabel.Name = "StatusLabel";
+            _statusLabel.Spring = true;
+            _statusLabel.TextAlign = ContentAlignment.MiddleLeft;
+            _statusLabel.ForeColor = LedgerUiTheme.Muted;
+            _statusLabel.Margin = new Padding(4, 0, 0, 0);
+            statusStrip.Items.Add(_statusLabel);
+
+            Panel ledgerCard = CreateCard("LedgerCard", new Padding(12));
+            ledgerCard.Margin = new Padding(0, 0, 0, 8);
+            TableLayoutPanel ledgerLayout = new TableLayoutPanel();
+            ledgerLayout.Name = "LedgerLayout";
+            _ledgerLayout = ledgerLayout;
+            ledgerLayout.Dock = DockStyle.Fill;
+            ledgerLayout.Margin = Padding.Empty;
+            ledgerLayout.ColumnCount = 1;
+            ledgerLayout.RowCount = 3;
+            ledgerLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            ledgerLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 46F));
+            ledgerLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 58F));
+            ledgerLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            ledgerLayout.Controls.Add(toolbar, 0, 0);
+            ledgerLayout.Controls.Add(summaryCard, 0, 1);
+            ledgerLayout.Controls.Add(_grid, 0, 2);
+            ledgerCard.Controls.Add(ledgerLayout);
+
+            root.Controls.Add(headerCard, 0, 0);
+            root.Controls.Add(settingsCard, 0, 1);
+            root.Controls.Add(ledgerCard, 0, 2);
+            root.Controls.Add(statusStrip, 0, 3);
+            Controls.Add(root);
+            Resize += delegate
+            {
+                UpdateResponsiveLayout();
+                UpdateAdvancedVisibility();
+                UpdateSpecificDateVisibility();
+            };
+
+            ApplyDpiLayout(root);
+            UpdateResponsiveLayout();
+            UpdateAdvancedVisibility();
+            UpdateSpecificDateVisibility();
+            LoadSettings();
+            RefreshGrid();
+            _controller.Changed += ControllerChanged;
+            _controller.PricesChanged += ControllerChanged;
+            _controller.StatusChanged += ControllerStatusChanged;
+        }
+
+        public void SetExternalStatus(string text)
+        {
+            ControllerStatusChanged(text);
+        }
+
+        private void LoadSettings()
+        {
+            PluginSettings settings = _controller.GetSettings();
+            _dataCenterInput.SelectedItem = settings.DataCenter;
+            if (_dataCenterInput.SelectedIndex < 0)
+                _dataCenterInput.SelectedIndex = 0;
+            _resultOpcodeInput.Text = settings.ExplorationResultOpcode;
+            _statusOpcodeInput.Text = settings.StatusListOpcode;
+            _entriesInput.Value = Math.Max(_entriesInput.Minimum, Math.Min(_entriesInput.Maximum, settings.PriceEntries));
+            _autoPriceInput.Checked = settings.AutoPriceEnabled;
+            _diagnosticsInput.Checked = settings.DiagnosticsEnabled;
+            _autoIdentityInput.Checked = settings.AutoAssociateIdentity;
+        }
+
+        private void SaveSettings(object sender, EventArgs e)
+        {
+            try
+            {
+                PluginSettings settings = new PluginSettings();
+                settings.DataCenter = _dataCenterInput.Text;
+                settings.ExplorationResultOpcode = _resultOpcodeInput.Text;
+                settings.StatusListOpcode = _statusOpcodeInput.Text;
+                settings.PriceEntries = decimal.ToInt32(_entriesInput.Value);
+                settings.AutoPriceEnabled = _autoPriceInput.Checked;
+                settings.DiagnosticsEnabled = _diagnosticsInput.Checked;
+                settings.AutoAssociateIdentity = _autoIdentityInput.Checked;
+                _controller.SaveSettings(settings);
+            }
+            catch (Exception exception)
+            {
+                MessageBox.Show(this, exception.Message, "设置未保存", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private void UpdateResponsiveLayout()
+        {
+            float logicalWidth = ClientSize.Width / _dpiScale;
+            bool headerCompact = logicalWidth < 800F;
+            bool settingsCompact = logicalWidth < 680F;
+            _settingsCompact = settingsCompact;
+            _toolbarCompact = logicalWidth < 820F;
+
+            _headerRow.SuspendLayout();
+            SetColumnWidth(_headerRow, 0, headerCompact ? 44 : 48);
+            SetColumnWidth(_headerRow, 2, headerCompact ? 0 : 190);
+            SetColumnWidth(_headerRow, 3, headerCompact ? 96 : 108);
+            SetColumnWidth(_headerRow, 4, headerCompact ? 124 : 132);
+            _headerHint.Visible = !headerCompact;
+            _headerRow.ResumeLayout();
+
+            _settingsPrimary.SuspendLayout();
+            SetColumnWidth(_settingsPrimary, 0, settingsCompact ? 36 : 42);
+            SetColumnWidth(_settingsPrimary, 1, settingsCompact ? 90 : 112);
+            SetColumnWidth(_settingsPrimary, 2, settingsCompact ? 60 : 68);
+            SetColumnWidth(_settingsPrimary, 3, settingsCompact ? 54 : 74);
+            SetColumnWidth(_settingsPrimary, 4, settingsCompact ? 130 : 160);
+            SetColumnWidth(_settingsPrimary, 5, settingsCompact ? 120 : 150);
+            _settingsPrimary.ResumeLayout();
+            _settingsHint.AutoSize = false;
+            _settingsHint.AutoEllipsis = !settingsCompact;
+            _settingsHint.Text = settingsCompact
+                ? "市场：Universalis 近期平均成交价，NQ/HQ 分开估价，手动单价优先\r\n商店：Item.PriceLow 本地静态数据"
+                : "市场：Universalis 近期平均成交价，NQ/HQ 分开估价，手动单价优先  ·  商店：Item.PriceLow 本地静态数据";
+
+            SetColumnWidth(_advancedPrimary, 6, settingsCompact ? 0 : 200);
+            _shopPriceHint.Visible = !settingsCompact;
+
+            float[] compactSummaryWidths = new float[] { 18F, 18F, 24F, 20F, 20F };
+            for (int index = 0; index < 5; index++)
+            {
+                _summaryLayout.ColumnStyles[index].SizeType = SizeType.Percent;
+                _summaryLayout.ColumnStyles[index].Width = _toolbarCompact ? compactSummaryWidths[index] : 20F;
+            }
+        }
+
+        private void SetColumnWidth(TableLayoutPanel layout, int index, int logicalWidth)
+        {
+            layout.ColumnStyles[index].SizeType = SizeType.Absolute;
+            layout.ColumnStyles[index].Width = Dpi(logicalWidth);
+        }
+
+        private void SetRowHeight(TableLayoutPanel layout, int index, int logicalHeight)
+        {
+            layout.RowStyles[index].SizeType = SizeType.Absolute;
+            layout.RowStyles[index].Height = Dpi(logicalHeight);
+        }
+
+        private void UpdateAdvancedVisibility()
+        {
+            _settingsAdvanced.Visible = _advancedVisible;
+            _settingsHint.Visible = !(_settingsCompact && _advancedVisible);
+            _settingsLayout.RowStyles[2].Height = Dpi(_advancedVisible ? 64 : 0);
+            _rootLayout.RowStyles[1].Height = Dpi(_advancedVisible
+                ? (_settingsCompact ? 168 : 184)
+                : (_settingsCompact ? 136 : 120));
+            _advancedSettingsButton.Text = _advancedVisible ? "收起高级" : "高级设置";
+            _settingsAdvanced.PerformLayout();
+            _settingsLayout.PerformLayout();
+            _rootLayout.PerformLayout();
+        }
+
+        private void ToggleAdvancedSettings(object sender, EventArgs e)
+        {
+            _advancedVisible = !_advancedVisible;
+            UpdateAdvancedVisibility();
+        }
+
+        private void UpdateSpecificDateVisibility()
+        {
+            bool showSpecificDate = _rangeInput.SelectedIndex == 4;
+            _toolbar.SuspendLayout();
+            _specificDateRow.SuspendLayout();
+            if (_toolbarCompact)
+            {
+                SetColumnWidth(_toolbar, 0, 74);
+                SetColumnWidth(_toolbar, 1, 36);
+                SetColumnWidth(_toolbar, 2, 104);
+                SetColumnWidth(_toolbar, 3, 0);
+                SetColumnWidth(_toolbar, 5, 75);
+                SetColumnWidth(_toolbar, 6, 99);
+                SetColumnWidth(_toolbar, 7, 96);
+                MoveNamedControl(_toolbar, "GridTitle", 0, 0, 1);
+                MoveNamedControl(_toolbar, "RangeLabel", 1, 0, 1);
+                MoveNamedControl(_toolbar, "RangeInput", 2, 0, 1);
+                MoveNamedControl(_toolbar, "KeywordLabel", 0, 1, 1);
+                MoveNamedControl(_toolbar, "KeywordInput", 1, 1, 4);
+                MoveNamedControl(_toolbar, "RefreshPricesButton", 5, 1, 1);
+                MoveNamedControl(_toolbar, "ManualPriceButton", 6, 1, 1);
+                MoveNamedControl(_toolbar, "ExportButton", 7, 1, 1);
+                MoveNamedControl(_toolbar, "SpecificDateRow", 3, 0, 5);
+                SetColumnWidth(_specificDateRow, 0, 60);
+                SetColumnWidth(_specificDateRow, 1, 120);
+                SetRowHeight(_toolbar, 0, 46);
+                SetRowHeight(_toolbar, 1, 42);
+                SetRowHeight(_ledgerLayout, 0, 88);
+            }
+            else
+            {
+                SetColumnWidth(_toolbar, 0, 100);
+                SetColumnWidth(_toolbar, 1, 42);
+                SetColumnWidth(_toolbar, 2, 104);
+                SetColumnWidth(_toolbar, 3, 58);
+                SetColumnWidth(_toolbar, 5, 104);
+                SetColumnWidth(_toolbar, 6, 124);
+                SetColumnWidth(_toolbar, 7, 124);
+                MoveNamedControl(_toolbar, "GridTitle", 0, 0, 1);
+                MoveNamedControl(_toolbar, "RangeLabel", 1, 0, 1);
+                MoveNamedControl(_toolbar, "RangeInput", 2, 0, 1);
+                MoveNamedControl(_toolbar, "KeywordLabel", 3, 0, 1);
+                MoveNamedControl(_toolbar, "KeywordInput", 4, 0, 1);
+                MoveNamedControl(_toolbar, "RefreshPricesButton", 5, 0, 1);
+                MoveNamedControl(_toolbar, "ManualPriceButton", 6, 0, 1);
+                MoveNamedControl(_toolbar, "ExportButton", 7, 0, 1);
+                MoveNamedControl(_toolbar, "SpecificDateRow", 0, 1, 8);
+                SetColumnWidth(_specificDateRow, 0, 142);
+                SetColumnWidth(_specificDateRow, 1, 150);
+                SetRowHeight(_toolbar, 0, 46);
+                SetRowHeight(_toolbar, 1, showSpecificDate ? 36 : 0);
+                SetRowHeight(_ledgerLayout, 0, showSpecificDate ? 82 : 46);
+            }
+            _specificDateRow.Visible = showSpecificDate;
+            _specificDateHint.Visible = !_toolbarCompact || ClientSize.Width / _dpiScale >= 600F;
+            _specificDateRow.ResumeLayout();
+            _toolbar.ResumeLayout();
+            _specificDateRow.PerformLayout();
+            _toolbar.PerformLayout();
+            _ledgerLayout.PerformLayout();
+        }
+
+        private static void MoveNamedControl(TableLayoutPanel panel, string name,
+            int column, int row, int columnSpan)
+        {
+            foreach (Control control in panel.Controls)
+            {
+                if (control.Name != name)
+                    continue;
+                panel.SetCellPosition(control, new TableLayoutPanelCellPosition(column, row));
+                panel.SetColumnSpan(control, columnSpan);
+                return;
+            }
+        }
+
+        private void RefreshGrid()
+        {
+            if (_rangeInput.SelectedIndex < 0 || IsDisposed)
+                return;
+
+            DateTime? from = null;
+            DateTime? to = null;
+            if (_rangeInput.SelectedIndex == 1)
+            {
+                from = DateTime.Today;
+                to = DateTime.Today.AddDays(1);
+            }
+            else if (_rangeInput.SelectedIndex == 2)
+            {
+                from = DateTime.Today.AddDays(-6);
+                to = DateTime.Today.AddDays(1);
+            }
+            else if (_rangeInput.SelectedIndex == 3)
+            {
+                from = DateTime.Today.AddDays(-29);
+                to = DateTime.Today.AddDays(1);
+            }
+            else if (_rangeInput.SelectedIndex == 4)
+            {
+                DateTime selectedDate = _specificDateInput.Value.Date;
+                from = selectedDate;
+                to = selectedDate.AddDays(1);
+            }
+
+            _currentRows = _controller.GetDisplayRows(from, to, _keywordInput.Text);
+            _grid.SuspendLayout();
+            _grid.Rows.Clear();
+            foreach (DisplayLootRow row in _currentRows)
+            {
+                int index = _grid.Rows.Add(
+                    row.CollectedAt.ToString("yyyy-MM-dd HH:mm:ss"),
+                    row.SubmarineSlot == 0 ? row.SubmarineName : row.SubmarineName + "（" + row.SubmarineSlot + "号）",
+                    row.SectorId,
+                    row.ItemId,
+                    row.ItemName,
+                    row.Quantity,
+                    row.IsHq ? "HQ" : "NQ",
+                    FormatNullableGil(row.ShopUnitPrice),
+                    FormatNullableGil(row.ShopTotalPrice),
+                    FormatNullableGil(row.UnitPrice),
+                    FormatNullableGil(row.TotalPrice),
+                    row.PriceSource,
+                    row.PriceUpdatedAt.HasValue ? row.PriceUpdatedAt.Value.ToString("yyyy-MM-dd HH:mm") : string.Empty);
+                _grid.Rows[index].Tag = row;
+            }
+            _grid.ResumeLayout();
+            _emptyState.Visible = _currentRows.Count == 0;
+            CenterEmptyState();
+
+            LedgerSummary summary = _controller.Summarize(_currentRows);
+            SetSummaryMetric(_voyageSummary, "收艇 " + summary.VoyageCount + " 次",
+                "收艇次数", summary.VoyageCount + " 次", LedgerUiTheme.Text);
+            SetSummaryMetric(_lootSummary, "物品明细 " + summary.LootRowCount + " 条",
+                "物品明细", summary.LootRowCount + " 条", LedgerUiTheme.Text);
+            SetSummaryMetric(_gilSummary,
+                summary.HasOverflow ? "市场估值 金额超出显示范围" : "市场估值 " + summary.TotalEstimatedGil.ToString("N0") + " Gil",
+                "市场估值", summary.HasOverflow ? "金额超出显示范围" : summary.TotalEstimatedGil.ToString("N0") + " Gil",
+                LedgerUiTheme.AccentStrong);
+            SetSummaryMetric(_shopSummary,
+                summary.HasShopOverflow ? "商店回收 金额超出显示范围" : "商店回收 " + summary.TotalShopGil.ToString("N0") + " Gil",
+                "商店回收", summary.HasShopOverflow ? "金额超出显示范围" : summary.TotalShopGil.ToString("N0") + " Gil",
+                LedgerUiTheme.Gold);
+            SetSummaryMetric(_unpricedSummary, "待估价 " + summary.UnpricedRowCount + " 条",
+                "待估价", summary.UnpricedRowCount + " 条",
+                summary.UnpricedRowCount > 0 ? LedgerUiTheme.Gold : LedgerUiTheme.Text);
+        }
+
+        private void AddGridColumns()
+        {
+            AddColumn("colTime", "收取时间", 158, 150F, DataGridViewContentAlignment.MiddleLeft, true);
+            AddColumn("colSubmarine", "潜水艇", 128, 125F, DataGridViewContentAlignment.MiddleLeft, false);
+            AddColumn("colSector", "航点", 54, 52F, DataGridViewContentAlignment.MiddleCenter, true);
+            AddColumn("colItemId", "物品 ID", 72, 74F, DataGridViewContentAlignment.MiddleRight, true);
+            AddColumn("colItemName", "物品名称", 118, 160F, DataGridViewContentAlignment.MiddleLeft, false);
+            AddColumn("colQuantity", "数量", 54, 52F, DataGridViewContentAlignment.MiddleRight, true);
+            AddColumn("colQuality", "品质", 54, 52F, DataGridViewContentAlignment.MiddleCenter, false);
+            AddColumn("colShopUnitPrice", "商店单价", 85, 90F, DataGridViewContentAlignment.MiddleRight, true);
+            AddColumn("colShopTotalPrice", "商店总价", 95, 105F, DataGridViewContentAlignment.MiddleRight, true);
+            AddColumn("colUnitPrice", "市场单价", 85, 95F, DataGridViewContentAlignment.MiddleRight, true);
+            AddColumn("colTotalPrice", "市场总价", 95, 110F, DataGridViewContentAlignment.MiddleRight, true);
+            AddColumn("colPriceSource", "价格来源", 108, 140F, DataGridViewContentAlignment.MiddleLeft, false);
+            AddColumn("colPriceTime", "价格更新时间", 144, 135F, DataGridViewContentAlignment.MiddleLeft, true);
+        }
+
+        private void AddColumn(string name, string header, int minimumWidth, float fillWeight,
+            DataGridViewContentAlignment alignment, bool monospace)
+        {
+            DataGridViewTextBoxColumn column = new DataGridViewTextBoxColumn();
+            column.Name = name;
+            column.HeaderText = header;
+            column.MinimumWidth = minimumWidth;
+            column.Width = minimumWidth;
+            column.FillWeight = fillWeight;
+            column.AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
+            column.SortMode = DataGridViewColumnSortMode.NotSortable;
+            column.DefaultCellStyle.Alignment = alignment;
+            column.HeaderCell.Style.Alignment = alignment;
+            if (monospace)
+                column.DefaultCellStyle.Font = new Font("Consolas", 9F);
+            _grid.Columns.Add(column);
+        }
+
+        private static Panel CreateCard(string name, Padding padding)
+        {
+            LedgerCardPanel panel = new LedgerCardPanel();
+            panel.Name = name;
+            panel.Dock = DockStyle.Fill;
+            panel.Margin = Padding.Empty;
+            panel.Padding = padding;
+            panel.BackColor = LedgerUiTheme.Surface;
+            panel.CornerRadius = 10;
+            return panel;
+        }
+
+        private static Panel CreateInset(string name, Padding padding)
+        {
+            LedgerCardPanel panel = new LedgerCardPanel();
+            panel.Name = name;
+            panel.Dock = DockStyle.Fill;
+            panel.Margin = Padding.Empty;
+            panel.Padding = padding;
+            panel.BackColor = LedgerUiTheme.Inset;
+            panel.CornerRadius = 6;
+            return panel;
+        }
+
+        private static Label CreateLabel(string text, string name, ContentAlignment alignment, bool muted)
+        {
+            Label label = new Label();
+            label.Name = name;
+            label.Text = text;
+            label.Dock = DockStyle.Fill;
+            label.Margin = Padding.Empty;
+            label.AutoEllipsis = true;
+            label.TextAlign = alignment;
+            label.ForeColor = muted ? LedgerUiTheme.Muted : LedgerUiTheme.Text;
+            return label;
+        }
+
+        private static CheckBox CreateOption(string text, string name)
+        {
+            CheckBox checkBox = new LedgerCheckBox();
+            checkBox.Name = name;
+            checkBox.Text = text;
+            checkBox.Dock = DockStyle.Fill;
+            checkBox.Margin = new Padding(0, 2, 8, 2);
+            checkBox.Padding = new Padding(2, 0, 0, 0);
+            checkBox.AutoSize = false;
+            checkBox.TextAlign = ContentAlignment.MiddleLeft;
+            checkBox.CheckAlign = ContentAlignment.MiddleLeft;
+            checkBox.FlatStyle = FlatStyle.Flat;
+            checkBox.BackColor = LedgerUiTheme.Surface;
+            checkBox.ForeColor = LedgerUiTheme.Text;
+            return checkBox;
+        }
+
+        private static Button CreateButton(string text, string name, bool primary)
+        {
+            LedgerButton button = new LedgerButton();
+            button.Name = name;
+            button.Text = text;
+            button.Primary = primary;
+            button.Dock = DockStyle.Fill;
+            button.Margin = new Padding(0, 3, 8, 3);
+            button.Height = 32;
+            button.Cursor = Cursors.Hand;
+            return button;
+        }
+
+        private static void ConfigureInput(Control control)
+        {
+            control.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            control.Margin = new Padding(0, 5, 8, 5);
+            TextBox textBox = control as TextBox;
+            if (textBox != null)
+            {
+                textBox.BackColor = LedgerUiTheme.Field;
+                textBox.ForeColor = LedgerUiTheme.Text;
+                textBox.BorderStyle = BorderStyle.FixedSingle;
+            }
+            ComboBox comboBox = control as ComboBox;
+            if (comboBox != null)
+            {
+                comboBox.BackColor = LedgerUiTheme.Field;
+                comboBox.ForeColor = LedgerUiTheme.Text;
+                comboBox.FlatStyle = FlatStyle.Flat;
+                comboBox.DrawMode = DrawMode.OwnerDrawFixed;
+                comboBox.ItemHeight = 20;
+                comboBox.DrawItem += ComboBoxDrawItem;
+            }
+            NumericUpDown numeric = control as NumericUpDown;
+            if (numeric != null)
+            {
+                numeric.BackColor = LedgerUiTheme.Field;
+                numeric.ForeColor = LedgerUiTheme.Text;
+                numeric.BorderStyle = BorderStyle.FixedSingle;
+            }
+        }
+
+        private static void ComboBoxDrawItem(object sender, DrawItemEventArgs e)
+        {
+            ComboBox comboBox = (ComboBox)sender;
+            if (e.Index < 0)
+                return;
+            bool inDropDown = (e.State & DrawItemState.ComboBoxEdit) == 0;
+            bool selected = inDropDown && (e.State & DrawItemState.Selected) != 0;
+            using (SolidBrush background = new SolidBrush(selected ? LedgerUiTheme.Selection : LedgerUiTheme.Field))
+                e.Graphics.FillRectangle(background, e.Bounds);
+            Rectangle textBounds = new Rectangle(e.Bounds.Left + 7, e.Bounds.Top,
+                Math.Max(0, e.Bounds.Width - 12), e.Bounds.Height);
+            TextRenderer.DrawText(e.Graphics, comboBox.GetItemText(comboBox.Items[e.Index]), comboBox.Font,
+                textBounds, comboBox.Enabled ? LedgerUiTheme.Text : LedgerUiTheme.Muted,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            if ((e.State & DrawItemState.Focus) != 0)
+                e.DrawFocusRectangle();
+        }
+
+        private static Label CreateSummaryLabel(Control parent, string text, string name, bool accent)
+        {
+            LedgerMetricLabel label = new LedgerMetricLabel();
+            label.Name = name;
+            label.Text = text;
+            label.Dock = DockStyle.Fill;
+            label.Margin = Padding.Empty;
+            label.Padding = new Padding(12, 4, 8, 4);
+            label.ForeColor = accent ? LedgerUiTheme.Accent : LedgerUiTheme.Text;
+            parent.Controls.Add(label);
+            return label;
+        }
+
+        private static void SetSummaryMetric(Label label, string text, string caption, string value, Color valueColor)
+        {
+            label.Text = text;
+            LedgerMetricLabel metric = label as LedgerMetricLabel;
+            if (metric != null)
+                metric.SetMetric(caption, value, valueColor);
+        }
+
+        private void GridCellPainting(object sender, DataGridViewCellPaintingEventArgs e)
+        {
+            if (e.RowIndex < 0 || e.ColumnIndex < 0 ||
+                _grid.Columns[e.ColumnIndex].Name != "colQuality")
+                return;
+
+            e.PaintBackground(e.CellBounds, true);
+            string text = Convert.ToString(e.FormattedValue);
+            if (text.Length == 0)
+            {
+                e.Handled = true;
+                return;
+            }
+            bool isHq = text == "HQ";
+            Color badgeColor = isHq ? LedgerUiTheme.Success : LedgerUiTheme.Muted;
+            int badgeWidth = Math.Min(Dpi(36), Math.Max(Dpi(24), e.CellBounds.Width - Dpi(10)));
+            int badgeHeight = Math.Min(Dpi(20), Math.Max(Dpi(16), e.CellBounds.Height - Dpi(6)));
+            Rectangle badge = new Rectangle(
+                e.CellBounds.Left + (e.CellBounds.Width - badgeWidth) / 2,
+                e.CellBounds.Top + (e.CellBounds.Height - badgeHeight) / 2,
+                badgeWidth, badgeHeight);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (GraphicsPath path = LedgerUiTheme.RoundedRectangle(badge, Dpi(5)))
+            using (SolidBrush brush = new SolidBrush(LedgerUiTheme.Field))
+            using (Pen pen = new Pen(isHq ? LedgerUiTheme.Success : LedgerUiTheme.Stroke))
+            {
+                e.Graphics.FillPath(brush, path);
+                e.Graphics.DrawPath(pen, path);
+            }
+            TextRenderer.DrawText(e.Graphics, text, e.CellStyle.Font ?? _grid.Font, badge, badgeColor,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+            e.Handled = true;
+        }
+
+        private void GridCellToolTipTextNeeded(object sender, DataGridViewCellToolTipTextNeededEventArgs e)
+        {
+            if (e.RowIndex < 0 || e.ColumnIndex < 0 || e.RowIndex >= _grid.Rows.Count)
+                return;
+            object value = _grid.Rows[e.RowIndex].Cells[e.ColumnIndex].FormattedValue;
+            if (value != null)
+                e.ToolTipText = value.ToString();
+        }
+
+        private void CenterEmptyState()
+        {
+            if (_emptyState == null || _grid == null)
+                return;
+            int width = Math.Min(Dpi(440), Math.Max(Dpi(220), _grid.ClientSize.Width - Dpi(40)));
+            int height = Dpi(96);
+            int availableHeight = Math.Max(0, _grid.ClientSize.Height - _grid.ColumnHeadersHeight);
+            int x = Math.Max(0, (_grid.ClientSize.Width - width) / 2);
+            int y = _grid.ColumnHeadersHeight + Math.Max(Dpi(12), (availableHeight - height) / 2);
+            _emptyState.SetBounds(x, y, width, height);
+            if (_emptyState.Visible)
+                _emptyState.BringToFront();
+        }
+
+        private int Dpi(int logicalPixels)
+        {
+            return (int)Math.Round(logicalPixels * _dpiScale, MidpointRounding.AwayFromZero);
+        }
+
+        private Padding Dpi(Padding logicalPadding)
+        {
+            return new Padding(Dpi(logicalPadding.Left), Dpi(logicalPadding.Top),
+                Dpi(logicalPadding.Right), Dpi(logicalPadding.Bottom));
+        }
+
+        private void ApplyDpiLayout(Control control)
+        {
+            if (_dpiScale == 1F)
+                return;
+
+            control.Margin = Dpi(control.Margin);
+            control.Padding = Dpi(control.Padding);
+            TableLayoutPanel table = control as TableLayoutPanel;
+            if (table != null)
+            {
+                foreach (ColumnStyle style in table.ColumnStyles)
+                {
+                    if (style.SizeType == SizeType.Absolute)
+                        style.Width = Dpi((int)Math.Round(style.Width));
+                }
+                foreach (RowStyle style in table.RowStyles)
+                {
+                    if (style.SizeType == SizeType.Absolute)
+                        style.Height = Dpi((int)Math.Round(style.Height));
+                }
+            }
+
+            DataGridView grid = control as DataGridView;
+            if (grid != null)
+            {
+                grid.ColumnHeadersHeight = Dpi(grid.ColumnHeadersHeight);
+                grid.RowTemplate.Height = Dpi(grid.RowTemplate.Height);
+                grid.ColumnHeadersDefaultCellStyle.Padding = Dpi(grid.ColumnHeadersDefaultCellStyle.Padding);
+                grid.DefaultCellStyle.Padding = Dpi(grid.DefaultCellStyle.Padding);
+                foreach (DataGridViewColumn column in grid.Columns)
+                {
+                    column.MinimumWidth = Dpi(column.MinimumWidth);
+                    column.Width = Dpi(column.Width);
+                }
+            }
+
+            if (control is TextBox || control is ComboBox || control is NumericUpDown || control is DateTimePicker)
+                control.Height = Dpi(26);
+            ComboBox comboBox = control as ComboBox;
+            if (comboBox != null)
+                comboBox.ItemHeight = Dpi(20);
+
+            foreach (Control child in control.Controls)
+                ApplyDpiLayout(child);
+        }
+
+        private static string FormatNullableGil(long? value)
+        {
+            return value.HasValue ? value.Value.ToString("N0") : "—";
+        }
+
+        private DisplayLootRow SelectedRow()
+        {
+            if (_grid.SelectedRows.Count == 0)
+                return null;
+            return _grid.SelectedRows[0].Tag as DisplayLootRow;
+        }
+
+        private void EditSelectedManualPrice()
+        {
+            DisplayLootRow row = SelectedRow();
+            if (row == null)
+            {
+                MessageBox.Show(this, "请先在明细中选择一条物品记录。", "未选择记录", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            using (ManualPriceDialog dialog = new ManualPriceDialog(row, _hostDpi))
+            {
+                if (dialog.ShowDialog(this) == DialogResult.OK)
+                    _controller.SetManualPrice(row.ItemId, row.IsHq, dialog.UnitPrice);
+            }
+        }
+
+        private void ClearSelectedManualPrice()
+        {
+            DisplayLootRow row = SelectedRow();
+            if (row == null)
+                return;
+
+            if (MessageBox.Show(this, "清除该物品 NQ/HQ 对应的手动单价？原始收艇记录不会删除。", "确认清除", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                _controller.ClearManualPrice(row.ItemId, row.IsHq);
+        }
+
+        private void ExportCsv(object sender, EventArgs e)
+        {
+            using (SaveFileDialog dialog = new SaveFileDialog())
+            {
+                dialog.Filter = "CSV 文件|*.csv";
+                dialog.FileName = "山末潜水艇收益_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".csv";
+                dialog.OverwritePrompt = true;
+                if (dialog.ShowDialog(this) == DialogResult.OK)
+                    _controller.ExportCsv(dialog.FileName, _currentRows);
+            }
+        }
+
+        private void ControllerChanged(object sender, EventArgs e)
+        {
+            RunOnUi(RefreshGrid);
+        }
+
+        private void ControllerStatusChanged(string text)
+        {
+            RunOnUi(delegate { _statusLabel.Text = text; });
+        }
+
+        private void RunOnUi(Action action)
+        {
+            if (IsDisposed || Disposing)
+                return;
+            try
+            {
+                if (InvokeRequired)
+                    BeginInvoke(action);
+                else
+                    action();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+            catch (InvalidOperationException)
+            {
+            }
+        }
+    }
+
+    internal sealed class LedgerCardPanel : Panel
+    {
+        private int _cornerRadius = 8;
+
+        public LedgerCardPanel()
+        {
+            DoubleBuffered = true;
+            BorderStyle = BorderStyle.None;
+        }
+
+        public int CornerRadius
+        {
+            get { return _cornerRadius; }
+            set { _cornerRadius = Math.Max(1, value); UpdateRegion(); }
+        }
+
+        protected override void OnSizeChanged(EventArgs e)
+        {
+            base.OnSizeChanged(e);
+            UpdateRegion();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            if (Width <= 1 || Height <= 1)
+                return;
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (GraphicsPath path = LedgerUiTheme.RoundedRectangle(
+                new Rectangle(0, 0, Width - 1, Height - 1), _cornerRadius))
+            using (Pen pen = new Pen(LedgerUiTheme.Stroke))
+                e.Graphics.DrawPath(pen, path);
+        }
+
+        private void UpdateRegion()
+        {
+            LedgerUiTheme.ApplyRoundedRegion(this, _cornerRadius);
+        }
+    }
+
+    internal sealed class LedgerMetricLabel : Label
+    {
+        private readonly Font _captionFont;
+        private readonly Font _valueFont;
+        private string _caption = string.Empty;
+        private string _value = string.Empty;
+        private Color _valueColor = LedgerUiTheme.Text;
+
+        public LedgerMetricLabel()
+        {
+            DoubleBuffered = true;
+            BackColor = LedgerUiTheme.Inset;
+            _captionFont = new Font("Microsoft YaHei UI", 8F);
+            _valueFont = new Font("Microsoft YaHei UI", 11F, FontStyle.Bold);
+        }
+
+        public void SetMetric(string caption, string value, Color valueColor)
+        {
+            _caption = caption ?? string.Empty;
+            _value = value ?? string.Empty;
+            _valueColor = valueColor;
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.Clear(BackColor);
+            int width = Math.Max(0, ClientSize.Width - Padding.Horizontal);
+            if (_caption.Length == 0)
+            {
+                TextRenderer.DrawText(e.Graphics, Text, Font,
+                    new Rectangle(Padding.Left, 0, width, ClientSize.Height), ForeColor,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                return;
+            }
+            Rectangle captionBounds = new Rectangle(Padding.Left, Padding.Top, width, 17);
+            Rectangle valueBounds = new Rectangle(Padding.Left, captionBounds.Bottom, width,
+                Math.Max(0, ClientSize.Height - captionBounds.Bottom - Padding.Bottom));
+            TextRenderer.DrawText(e.Graphics, _caption, _captionFont, captionBounds, LedgerUiTheme.Muted,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(e.Graphics, _value, _valueFont, valueBounds, _valueColor,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _captionFont.Dispose();
+                _valueFont.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+    }
+
+    internal sealed class LedgerEmptyStateLabel : Label
+    {
+        public LedgerEmptyStateLabel()
+        {
+            DoubleBuffered = true;
+            BackColor = LedgerUiTheme.Surface;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.Clear(BackColor);
+            int iconSize = Math.Min(40, Math.Max(26, Height / 3));
+            Rectangle iconBounds = new Rectangle((Width - iconSize) / 2, 6, iconSize, iconSize);
+            LedgerMark.DrawMark(e.Graphics, iconBounds);
+            Rectangle textBounds = new Rectangle(8, iconBounds.Bottom + 4,
+                Math.Max(0, Width - 16), Math.Max(0, Height - iconBounds.Bottom - 8));
+            TextRenderer.DrawText(e.Graphics, Text, Font, textBounds, ForeColor,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+        }
+    }
+
+    internal sealed class LedgerCheckBox : CheckBox
+    {
+        private bool _hover;
+
+        public LedgerCheckBox()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+            UseVisualStyleBackColor = false;
+        }
+
+        protected override void OnMouseEnter(EventArgs e)
+        {
+            base.OnMouseEnter(e);
+            _hover = true;
+            Invalidate();
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            _hover = false;
+            Invalidate();
+        }
+
+        protected override void OnCheckedChanged(EventArgs e)
+        {
+            base.OnCheckedChanged(e);
+            Invalidate();
+        }
+
+        protected override void OnGotFocus(EventArgs e)
+        {
+            base.OnGotFocus(e);
+            Invalidate();
+        }
+
+        protected override void OnLostFocus(EventArgs e)
+        {
+            base.OnLostFocus(e);
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.Clear(BackColor);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            int boxSize = Math.Max(14, Math.Min(18, Height / 2));
+            Rectangle box = new Rectangle(2, Math.Max(0, (Height - boxSize) / 2), boxSize, boxSize);
+            Color border = Checked || _hover ? LedgerUiTheme.Accent : LedgerUiTheme.Stroke;
+            using (GraphicsPath path = LedgerUiTheme.RoundedRectangle(box, 3))
+            using (SolidBrush fill = new SolidBrush(Checked ? LedgerUiTheme.Accent : LedgerUiTheme.Field))
+            using (Pen pen = new Pen(border))
+            {
+                e.Graphics.FillPath(fill, path);
+                e.Graphics.DrawPath(pen, path);
+            }
+            if (Checked)
+            {
+                using (Pen check = new Pen(LedgerUiTheme.PrimaryText, 2F))
+                {
+                    check.StartCap = LineCap.Round;
+                    check.EndCap = LineCap.Round;
+                    e.Graphics.DrawLines(check, new PointF[]
+                    {
+                        new PointF(box.Left + boxSize * 0.22F, box.Top + boxSize * 0.52F),
+                        new PointF(box.Left + boxSize * 0.43F, box.Top + boxSize * 0.72F),
+                        new PointF(box.Left + boxSize * 0.80F, box.Top + boxSize * 0.28F)
+                    });
+                }
+            }
+            Rectangle textBounds = new Rectangle(box.Right + 8, 0,
+                Math.Max(0, Width - box.Right - 10), Height);
+            TextRenderer.DrawText(e.Graphics, Text, Font, textBounds, Enabled ? ForeColor : LedgerUiTheme.Muted,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            if (Focused && ShowKeyboardCues && Width > 8 && Height > 8)
+            {
+                using (Pen focus = new Pen(ForeColor))
+                {
+                    focus.DashStyle = DashStyle.Dot;
+                    e.Graphics.DrawRectangle(focus, new Rectangle(textBounds.Left, 4,
+                        Math.Max(1, textBounds.Width - 2), Math.Max(1, Height - 9)));
+                }
+            }
+        }
+    }
+
+    internal sealed class LedgerButton : Button
+    {
+        private bool _hover;
+        private bool _pressed;
+
+        public LedgerButton()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+            FlatStyle = FlatStyle.Flat;
+            FlatAppearance.BorderSize = 0;
+            UseVisualStyleBackColor = false;
+        }
+
+        public bool Primary { get; set; }
+
+        protected override void OnSizeChanged(EventArgs e)
+        {
+            base.OnSizeChanged(e);
+            LedgerUiTheme.ApplyRoundedRegion(this, 6);
+        }
+
+        protected override void OnMouseEnter(EventArgs e)
+        {
+            base.OnMouseEnter(e);
+            _hover = true;
+            Invalidate();
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            _hover = false;
+            _pressed = false;
+            Invalidate();
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button == MouseButtons.Left)
+                _pressed = true;
+            Invalidate();
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            _pressed = false;
+            Invalidate();
+        }
+
+        protected override void OnEnabledChanged(EventArgs e)
+        {
+            base.OnEnabledChanged(e);
+            Invalidate();
+        }
+
+        protected override void OnGotFocus(EventArgs e)
+        {
+            base.OnGotFocus(e);
+            Invalidate();
+        }
+
+        protected override void OnLostFocus(EventArgs e)
+        {
+            base.OnLostFocus(e);
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Color background = Primary ? LedgerUiTheme.Accent : LedgerUiTheme.Field;
+            Color foreground = Primary ? LedgerUiTheme.PrimaryText : LedgerUiTheme.Text;
+            if (_hover)
+                background = Primary ? LedgerUiTheme.AccentHover : LedgerUiTheme.Hover;
+            if (_pressed)
+                background = Primary ? LedgerUiTheme.AccentOutline : LedgerUiTheme.Selection;
+            if (!Enabled)
+            {
+                background = LedgerUiTheme.Surface;
+                foreground = LedgerUiTheme.Muted;
+            }
+            if (Primary && (_hover || _pressed))
+                foreground = LedgerUiTheme.PrimaryText;
+
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            Rectangle bounds = new Rectangle(0, 0, Math.Max(1, Width - 1), Math.Max(1, Height - 1));
+            using (GraphicsPath path = LedgerUiTheme.RoundedRectangle(bounds, 6))
+            using (SolidBrush brush = new SolidBrush(background))
+            using (Pen pen = new Pen(Primary ? LedgerUiTheme.AccentOutline : LedgerUiTheme.Stroke))
+            {
+                e.Graphics.FillPath(brush, path);
+                e.Graphics.DrawPath(pen, path);
+            }
+
+            TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, foreground,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
+                TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+
+            if (Focused && ShowKeyboardCues && Width > 10 && Height > 10)
+            {
+                using (GraphicsPath focusPath = LedgerUiTheme.RoundedRectangle(
+                    new Rectangle(4, 4, Width - 9, Height - 9), 4))
+                using (Pen focusPen = new Pen(foreground))
+                {
+                    focusPen.DashStyle = DashStyle.Dot;
+                    e.Graphics.DrawPath(focusPen, focusPath);
+                }
+            }
+        }
+    }
+
+    internal sealed class LedgerMark : Control
+    {
+        public LedgerMark()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Color.Transparent;
+            TabStop = false;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            DrawMark(e.Graphics, ClientRectangle);
+        }
+
+        internal static void DrawMark(Graphics graphics, Rectangle bounds)
+        {
+            if (bounds.Width <= 4 || bounds.Height <= 4)
+                return;
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            float size = Math.Max(16F, Math.Min(bounds.Width - 4F, bounds.Height - 4F));
+            float centerX = bounds.Left + bounds.Width / 2F;
+            float centerY = bounds.Top + bounds.Height / 2F;
+            float radius = size / 2F;
+            RectangleF outer = new RectangleF(centerX - radius, centerY - radius, size, size);
+            RectangleF inner = new RectangleF(centerX - radius * 0.72F, centerY - radius * 0.72F,
+                radius * 1.44F, radius * 1.44F);
+            using (Pen accent = new Pen(LedgerUiTheme.Accent, 2F))
+            using (Pen muted = new Pen(LedgerUiTheme.Muted, 1.2F))
+            {
+                graphics.DrawArc(muted, outer, 32F, 112F);
+                graphics.DrawArc(muted, outer, 212F, 112F);
+                graphics.DrawArc(accent, inner, 205F, 74F);
+                RectangleF body = new RectangleF(centerX - radius * 0.48F, centerY - 1F,
+                    radius * 0.96F, radius * 0.36F);
+                using (GraphicsPath submarine = LedgerUiTheme.RoundedRectangle(Rectangle.Round(body), 5))
+                    graphics.DrawPath(accent, submarine);
+                graphics.DrawLine(accent, centerX, centerY - 1F, centerX, centerY - radius * 0.34F);
+                graphics.DrawLine(accent, centerX, centerY - radius * 0.34F,
+                    centerX + radius * 0.22F, centerY - radius * 0.34F);
+                using (SolidBrush dot = new SolidBrush(LedgerUiTheme.Accent))
+                    graphics.FillEllipse(dot, centerX + radius * 0.48F, centerY - radius * 0.48F, 2.5F, 2.5F);
+            }
+        }
+    }
+
+    internal sealed class LedgerStatusStripRenderer : ToolStripProfessionalRenderer
+    {
+        protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
+        {
+        }
+
+        protected override void OnRenderStatusStripSizingGrip(ToolStripRenderEventArgs e)
+        {
+        }
+    }
+
+    internal static class LedgerUiTheme
+    {
+        internal static readonly Color Canvas = Color.FromArgb(250, 247, 249);
+        internal static readonly Color Surface = Color.FromArgb(255, 253, 254);
+        internal static readonly Color SurfaceAlt = Color.FromArgb(253, 245, 248);
+        internal static readonly Color Field = Color.FromArgb(249, 237, 242);
+        internal static readonly Color Inset = Color.FromArgb(247, 240, 243);
+        internal static readonly Color Stroke = Color.FromArgb(229, 211, 219);
+        internal static readonly Color Text = Color.FromArgb(65, 49, 57);
+        internal static readonly Color Muted = Color.FromArgb(133, 108, 119);
+        internal static readonly Color Accent = Color.FromArgb(231, 164, 185);
+        internal static readonly Color AccentStrong = Color.FromArgb(172, 79, 110);
+        internal static readonly Color AccentOutline = Color.FromArgb(196, 127, 150);
+        internal static readonly Color AccentHover = Color.FromArgb(239, 187, 204);
+        internal static readonly Color PrimaryText = Color.FromArgb(75, 42, 54);
+        internal static readonly Color Hover = Color.FromArgb(245, 228, 235);
+        internal static readonly Color Selection = Color.FromArgb(242, 217, 227);
+        internal static readonly Color Success = Color.FromArgb(173, 84, 112);
+        internal static readonly Color Gold = Color.FromArgb(165, 101, 123);
+
+        internal static GraphicsPath RoundedRectangle(Rectangle bounds, int radius)
+        {
+            GraphicsPath path = new GraphicsPath();
+            int diameter = Math.Min(radius * 2, Math.Min(bounds.Width, bounds.Height));
+            if (diameter <= 1)
+            {
+                path.AddRectangle(bounds);
+                return path;
+            }
+            path.AddArc(bounds.Left, bounds.Top, diameter, diameter, 180, 90);
+            path.AddArc(bounds.Right - diameter, bounds.Top, diameter, diameter, 270, 90);
+            path.AddArc(bounds.Right - diameter, bounds.Bottom - diameter, diameter, diameter, 0, 90);
+            path.AddArc(bounds.Left, bounds.Bottom - diameter, diameter, diameter, 90, 90);
+            path.CloseFigure();
+            return path;
+        }
+
+        internal static void ApplyRoundedRegion(Control control, int radius)
+        {
+            if (control.ClientSize.Width <= 0 || control.ClientSize.Height <= 0)
+                return;
+            using (GraphicsPath path = RoundedRectangle(
+                new Rectangle(Point.Empty, control.ClientSize), radius))
+            {
+                Region previous = control.Region;
+                control.Region = new Region(path);
+                if (previous != null)
+                    previous.Dispose();
+            }
+        }
+    }
+}

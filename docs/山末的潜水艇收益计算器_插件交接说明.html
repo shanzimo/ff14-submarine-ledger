@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>山末的潜水艇收益计算器｜插件交接说明</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { min-height: 100%; }
+body {
+  position: relative;
+  font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", "Noto Sans SC", sans-serif;
+  color: #1f2d3d;
+  line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 40px 24px;
+  background: linear-gradient(160deg, #f8fafc 0%, #ffffff 45%, #cfe0f5 100%);
+  min-height: 100vh;
+}
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 45% 35% at 12% 8%, rgba(255,255,255,0.55) 0%, transparent 60%),
+    radial-gradient(ellipse 40% 30% at 88% 90%, rgba(255,255,255,0.45) 0%, transparent 55%);
+}
+body > * { position: relative; z-index: 1; }
+.mode-doc { width: 100%; }
+.title {
+  position: relative;
+  overflow: hidden;
+  padding: 48px 40px;
+  background: linear-gradient(135deg, #1e3a5f 0%, #3b82f6 50%, #4f8ef7 100%);
+  color: #ffffff;
+  border-radius: 16px;
+  margin-bottom: 24px;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.12);
+}
+.title::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 70% 55% at 18% 82%, rgba(255,255,255,0.12) 0%, transparent 60%),
+    radial-gradient(ellipse 55% 40% at 82% 18%, rgba(255,255,255,0.08) 0%, transparent 55%);
+  pointer-events: none;
+}
+.title > * { position: relative; z-index: 1; }
+.title h1 { font-size: 28px; font-weight: 800; margin-bottom: 12px; letter-spacing: 1px; color: #ffffff; }
+.title p { font-size: 15px; color: rgba(255,255,255,0.88); line-height: 1.8; }
+.title .accent-line { width: 48px; height: 3px; background: rgba(255,255,255,0.85); margin: 16px 0; border-radius: 2px; }
+.title .meta { font-size: 12px; color: rgba(255,255,255,0.76); margin-top: 16px; }
+h1.heading { font-size: 28px; color: #0f1e33; margin: 36px 0 16px; font-weight: 700; border-left: 4px solid #3b82f6; padding-left: 16px; }
+h2.heading { font-size: 22px; color: #0f1e33; margin: 0 0 16px; padding-bottom: 10px; border-bottom: 2px solid #c9d6f3; font-weight: 650; }
+h3 { font-size: 17px; color: #0f1e33; margin: 22px 0 8px; }
+.paragraph { font-size: 15px; color: #1f2d3d; line-height: 1.8; margin-bottom: 14px; }
+.list { margin: 0 0 12px; padding-left: 24px; font-size: 15px; color: #1f2d3d; line-height: 1.8; }
+.list li { margin-bottom: 8px; }
+.list li::marker { color: #3b82f6; }
+.doc-section { background: #ffffff; border-radius: 14px; padding: 24px 28px; margin-bottom: 20px; box-shadow: 0 2px 12px rgba(0,0,0,0.05); }
+.doc-section.alt { background: #e6edf6; box-shadow: none; }
+.callout { margin: 16px 0; padding: 16px 20px; background: #e8f0fe; border-left: 4px solid #3b82f6; border-radius: 8px; }
+.callout[data-variant="warning"] { background: #FFF3E0; border-left-color: #d97706; }
+.callout[data-variant="tip"] { background: #E8F5E9; border-left-color: #16a34a; }
+.callout p { font-size: 14px; color: #1f2d3d; line-height: 1.8; }
+.table-wrap { background: #ffffff; border-radius: 12px; box-shadow: 0 2px 12px rgba(0,0,0,0.05); overflow: hidden; margin: 16px 0; }
+.table-caption { padding: 12px 16px; background: linear-gradient(135deg, #c9d6f3, #e8f0fe); color: #0f1e33; font-size: 14px; font-weight: 650; }
+table.table { width: 100%; border-collapse: collapse; font-size: 13px; table-layout: fixed; }
+table.table thead th { padding: 12px 14px; text-align: left; background: #c9d6f3; color: #0f1e33; font-weight: 700; border-bottom: 2px solid #dbe4ef; word-break: break-word; }
+table.table tbody td { padding: 12px 14px; border-bottom: 1px solid #dbe4ef; color: #1f2d3d; word-break: break-word; vertical-align: top; }
+table.table tbody tr:last-child td { border-bottom: none; }
+table.table tbody tr:hover { background: #e8f0fe; }
+.stat-grid { display: flex; gap: 16px; margin: 0 0 20px; }
+.stat { flex: 1; text-align: center; padding: 20px 14px; background: #ffffff; border-radius: 12px; box-shadow: 0 2px 12px rgba(0,0,0,0.06); border-top: 3px solid #3b82f6; }
+.stat .num { font-size: 26px; color: #2563eb; font-weight: 800; line-height: 1.2; }
+.stat .label { font-size: 12px; color: #5b6b80; margin-top: 6px; }
+.timeline { list-style: none; padding: 0; margin: 12px 0; }
+.timeline li { position: relative; padding-left: 28px; padding-bottom: 18px; border-left: 2px solid #e8f0fe; margin-left: 6px; }
+.timeline li:last-child { border-left-color: transparent; padding-bottom: 0; }
+.timeline li::before { content: ''; position: absolute; left: -7px; top: 5px; width: 12px; height: 12px; border-radius: 50%; background: #3b82f6; border: 2px solid #f4f7fb; box-shadow: 0 0 0 2px #e8f0fe; }
+.timeline strong { font-size: 14px; color: #2563eb; }
+.timeline p { font-size: 14px; color: #1f2d3d; margin-top: 4px; line-height: 1.8; }
+.code { background: #1e293b; color: #e2e8f0; padding: 16px 20px; border-radius: 8px; font-size: 12px; line-height: 1.65; white-space: pre-wrap; word-break: break-word; margin: 12px 0 16px; font-family: 'Cascadia Code', 'Fira Code', 'SF Mono', 'Source Code Pro', Consolas, monospace; }
+.card-grid { display: flex; gap: 16px; margin: 16px 0; }
+.card { flex: 1; background: #ffffff; padding: 20px; border-radius: 12px; box-shadow: 0 2px 12px rgba(0,0,0,0.06); border-top: 3px solid #3b82f6; }
+.card h3 { font-size: 17px; color: #0f1e33; margin: 0 0 8px; }
+.card p { font-size: 14px; color: #5b6b80; line-height: 1.75; }
+.path { font-family: Consolas, monospace; font-size: 0.92em; color: #0a1626; overflow-wrap: anywhere; word-break: break-all; }
+.paragraph, .list, .timeline p, .callout p, .card p { overflow-wrap: anywhere; }
+.end_page { margin-top: 24px; padding: 36px 24px; background: linear-gradient(135deg, #c9d6f3 0%, #e8f0fe 100%); border-radius: 16px; }
+.end_page h1 { font-size: 24px; color: #0f1e33; margin-bottom: 10px; }
+.end_page p { font-size: 14px; color: #5b6b80; line-height: 1.8; }
+@media screen and (max-width: 600px) {
+  body { padding: 16px; }
+  .title { padding: 32px 22px; }
+  .title h1 { font-size: 22px; }
+  h2.heading { font-size: 19px; }
+  .doc-section { padding: 20px; }
+  .stat-grid, .card-grid { flex-direction: column; }
+}
+@media print {
+  body { padding: 0; margin: 0; background: #f4f7fb; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body::before { display: none; }
+  .title, .end_page { border-radius: 0; box-shadow: none; }
+  .doc-section, .card, .stat, .table-wrap { box-shadow: none; border: 1px solid #dbe4ef; }
+  section { break-inside: auto; }
+}
+</style>
+</head>
+<body class="mode-doc" data-palette="ink-blue">
+
+<section class="title">
+  <h1>山末的潜水艇收益计算器</h1>
+  <div class="accent-line"></div>
+  <p>ACT 插件交接说明 · 面向后续开发、测试与交付 Agent</p>
+  <p class="meta">当前源码 / 程序集版本：v1.3.1　｜　核对日期：2026-12-18　｜　项目目录：&lt;项目目录&gt;</p>
+</section>
+
+<div class="stat-grid" data-cols="4">
+  <div class="stat"><div class="num">21 / 0</div><div class="label">当前离线测试通过 / 失败</div></div>
+  <div class="stat"><div class="num">51,228</div><div class="label">物品名称与商店价目录条目</div></div>
+  <div class="stat"><div class="num">2</div><div class="label">运行时包必须包含的文件</div></div>
+  <div class="stat"><div class="num">.NET 4.8</div><div class="label">C# 5 · AnyCPU / MSIL</div></div>
+</div>
+
+<section class="doc-section">
+  <h2 class="heading" data-level="1">1. 先读这一页：项目是什么</h2>
+  <p class="paragraph">这是《最终幻想14》潜水艇收艇收益账本插件，显示名称为“山末的潜水艇收益计算器”。插件加载到 Advanced Combat Tracker（ACT），通过 FFXIV_ACT_Plugin 已提供的 <span class="path">NetworkReceived</span> 网络事件识别收艇结果，保存物品明细，并结合本地商店价、Universalis 市场均价和用户手动单价估算收益。</p>
+  <div class="callout" data-variant="tip"><p><strong>边界很明确：</strong>当前代码不读取游戏内存，不注入或修改游戏，也不主动上传账本。只有刷新估价时，才按物品 ID 和大区向 Universalis 发起公共价格查询。</p></div>
+  <ul class="list">
+    <li><strong>当前基线：</strong>v1.3.1，白粉 UI，支持 175% DPI 与窄窗口重排。</li>
+    <li><strong>核心业务：</strong>收艇采集、NQ/HQ 分开估价、手动价格优先、商店回收价、筛选汇总、CSV 导出。</li>
+    <li><strong>本地持久化：</strong>账本、价格、设置与诊断均写入用户本机，不依赖云端数据库。</li>
+    <li><strong>当前最大验证缺口：</strong>v1.3.1 尚未在真实 ACT 标签页完成端到端加载与实机收艇验收。</li>
+  </ul>
+</section>
+
+<section class="doc-section alt">
+  <h2 class="heading" data-level="1">2. 接手后的最短路径</h2>
+  <ol class="timeline">
+    <li><strong>先确认基线</strong><p>检查 <span class="path">Properties\AssemblyInfo.cs</span> 为 1.3.1.0，并确认当前源码、Release DLL、源码 ZIP 是否一致。</p></li>
+    <li><strong>先跑测试，再改代码</strong><p>按第 7 节命令构建并运行测试，预期为“通过 21，失败 0”。若初始状态就不通过，先记录环境差异，不要直接改业务逻辑。</p></li>
+    <li><strong>看预览，区分模拟与实测</strong><p>打开 <span class="path">ACT.SubmarineLedger.UI.v1.3.1-preview.png</span> 了解白粉界面；它只是 175% DPI 预览，不代表真实 ACT 已验收。</p></li>
+    <li><strong>优先完成真实宿主验证</strong><p>在 ACT 中加载插件，检查初始化、收艇、估价、日期筛选、高级设置和 175% 排版，再决定下一步修改。</p></li>
+    <li><strong>版本迭代另存新文件</strong><p>不要覆盖旧 ZIP；更新程序集版本、测试、预览和交付包，并从最终 ZIP 解压重建复验。</p></li>
+  </ol>
+</section>
+
+<section class="doc-section">
+  <h2 class="heading" data-level="1">3. 功能与运行链路</h2>
+  <h3>3.1 从收艇到入账</h3>
+  <ol class="list">
+    <li>ACT 加载 <span class="path">PluginMain</span>，创建数据目录、控制器和主界面。</li>
+    <li><span class="path">ActParserConnector</span> 每 2 秒检查 FFXIV 解析插件是否可用，并订阅或退订网络事件。</li>
+    <li><span class="path">SubmarineCaptureEngine</span> 根据用户配置的 Opcode 区分状态列表与探索结果。</li>
+    <li><span class="path">SubmarinePacketParser</span> 校验包长度、Opcode、航点、物品 ID、数量和 HQ 标记；结构异常时拒绝入账。</li>
+    <li>有效结果写入 <span class="path">voyages.json</span>；相同 Payload 哈希在 10 分钟内重复到达时跳过。</li>
+    <li>控制器刷新 UI；启用自动估价时，在后台更新市场均价。</li>
+  </ol>
+  <h3>3.2 自动识别艇名的限制</h3>
+  <p class="paragraph">探索结果包本身不含潜艇身份。控制器以收到结果时的本机 <span class="path">DateTime.Now</span> 作为 receivedAt；状态列表以每次有效状态消息的接收时间刷新缓存。仅当状态时间差绝对值不超过 30 分钟、返航时间非零且返航时间差绝对值不超过 15 分钟时，才进入候选；候选按 RegisterTime 分组后取各组首条，最终必须只剩 1 个候选才填写艇名和艇位。阈值恰好等于 30 / 15 分钟仍包含在内；零个或多个候选都会保留为“未确认”。不要把它改成无依据的强制匹配。</p>
+  <h3>3.3 估价规则</h3>
+  <ul class="list">
+    <li>市场价：Universalis 近期平均成交价，NQ/HQ 分开计算，单价四舍五入为整数 Gil。</li>
+    <li>手动价：按“物品 ID + NQ/HQ”保存，优先级最高，市场刷新不会覆盖。</li>
+    <li>缓存：非强制刷新时，同大区的市场价在 30 分钟内复用；手动刷新可强制更新。</li>
+    <li>商店价：来自随包 <span class="path">item-catalog.json</span>，与市场价、手动价独立。</li>
+    <li>汇总：收艇次数按 VoyageId 去重；金额使用 checked 防溢出，异常时显示提示而不是静默错误。</li>
+  </ul>
+</section>
+
+<section class="doc-section alt">
+  <h2 class="heading" data-level="1">4. 源码地图</h2>
+  <div class="table-wrap">
+    <div class="table-caption">先按职责定位文件，不要从 UI 直接改网络或存储逻辑</div>
+    <table class="table" data-caption="源码文件职责">
+      <colgroup><col style="width:34%"><col style="width:36%"><col style="width:30%"></colgroup>
+      <thead><tr><th>文件</th><th>职责</th><th>修改时的注意点</th></tr></thead>
+      <tbody>
+        <tr><td class="path">PluginMain.cs</td><td>ACT 插件入口、初始化、卸载、路径回退、初始化异常日志</td><td>ACT 可能以内存程序集加载，Assembly.Location 可为空</td></tr>
+        <tr><td class="path">ActParserConnector.cs</td><td>连接 FFXIV 解析插件并订阅 NetworkReceived</td><td>保留卸载退订与重复连接处理</td></tr>
+        <tr><td class="path">Capture\SubmarineCaptureEngine.cs</td><td>消息分类、状态缓存、唯一身份关联</td><td>30 分钟状态窗口、15 分钟返航窗口是现有规则</td></tr>
+        <tr><td class="path">Capture\SubmarinePacketParser.cs</td><td>二进制解析、结构校验、Payload SHA-256</td><td>游戏更新后先核对 Opcode 与结构，不猜测偏移</td></tr>
+        <tr><td class="path">LedgerController.cs</td><td>业务编排、筛选、汇总、估价调度、诊断与导出</td><td>保持 UI 与业务分层，后台刷新须回到 UI 更新</td></tr>
+        <tr><td class="path">Models\Entities.cs</td><td>账本、价格、设置和显示模型</td><td>DataContract 的 Order 与 SchemaVersion 影响持久化兼容</td></tr>
+        <tr><td class="path">Services\</td><td>Universalis、物品目录、CSV、价格计算</td><td>离线测试不应依赖实时网络</td></tr>
+        <tr><td class="path">Storage\</td><td>JSON 读写、账本、价格与设置</td><td>保存采用临时文件替换；保留锁与克隆行为</td></tr>
+        <tr><td class="path">UI\LedgerPage.cs</td><td>主界面、白粉主题、自绘控件、DPI 与响应式布局</td><td>UI 修改也要跑完整测试与多状态预览</td></tr>
+        <tr><td class="path">UI\ManualPriceDialog.cs</td><td>手动单价窗口</td><td>复用主界面的宿主 DPI，不重复自动缩放</td></tr>
+        <tr><td class="path">tests\Program.cs</td><td>21 项离线测试入口与全部断言</td><td>使用独立 TestScratch，不读真实账本</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="doc-section">
+  <h2 class="heading" data-level="1">5. 本地数据与隐私边界</h2>
+  <p class="paragraph">默认数据目录为 <span class="path">%LOCALAPPDATA%\ACT.SubmarineLedger</span>；只有系统无法提供 LocalApplicationData 时，才回退到 <span class="path">AppDomain.CurrentDomain.BaseDirectory</span>。插件资源目录按“有效 Assembly.Location → ACT 插件记录的 pluginFile → 应用基目录”解析，物品目录位于该资源目录。真实用户数据不应打入源码包、测试包或公开交付物。</p>
+  <div class="table-wrap">
+    <table class="table" data-caption="本地文件说明">
+      <colgroup><col style="width:25%"><col style="width:35%"><col style="width:40%"></colgroup>
+      <thead><tr><th>文件</th><th>用途</th><th>交接与风险说明</th></tr></thead>
+      <tbody>
+        <tr><td class="path">voyages.json</td><td>收艇时间、艇名、航点与物品账本</td><td>真实用户数据；测试必须使用临时目录</td></tr>
+        <tr><td class="path">prices.json</td><td>市场价、手动价、NQ/HQ 与缓存时间</td><td>手动价优先；清除手动价后需刷新市场价</td></tr>
+        <tr><td class="path">settings.json</td><td>大区、Opcode、样本数、自动估价与诊断开关</td><td>探索结果默认 02C3，状态列表默认 0150；样本数 5–100</td></tr>
+        <tr><td class="path">item-names.json</td><td>可选的本地物品目录覆盖缓存</td><td>在随包目录之后加载，可覆盖同名条目</td></tr>
+        <tr><td class="path">diagnostics.jsonl</td><td>用户主动开启诊断后保存原始消息 Base64</td><td>可能含游戏会话数据；分享前必须检查并取得授权</td></tr>
+        <tr><td class="path">initialization-error.log</td><td>初始化异常详情</td><td>排障时可读取；对外分享前检查本机路径等信息</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="paragraph">CSV 导出为用户主动选择路径，内容包含当前筛选结果，使用 UTF-8 BOM，并处理逗号、引号与换行转义。</p>
+  <p class="paragraph">当前 <span class="path">LedgerData.SchemaVersion = 1</span>，<span class="path">PriceBookData.SchemaVersion = 1</span>。代码中没有独立的历史版本迁移框架；修改 DataContract、Order 或持久化结构前，必须明确兼容策略并补充旧数据回归测试。</p>
+</section>
+
+<section class="doc-section alt">
+  <h2 class="heading" data-level="1">6. v1.3.1 UI 现状与维护要点</h2>
+  <ul class="list">
+    <li>当前主题为白粉底色、粉色强调；自绘按钮、复选框、品质标记、卡片与状态栏均集中在 <span class="path">LedgerPage.cs</span>。</li>
+    <li>通过 <span class="path">GetDpiForWindow</span> 读取宿主 DPI；主界面使用 <span class="path">AutoScaleMode.None</span>，按逻辑像素手动缩放一次。</li>
+    <li>不要在 Resize 中反复乘当前尺寸；现有代码始终由逻辑基准值重新计算列宽和行高。</li>
+    <li>窄窗口会压缩顶栏和设置列宽、将工具区改为两行、调整汇总列比例；极窄高级设置会隐藏重复说明，收起高级后恢复。</li>
+    <li>明细表有 13 列，空间不足时允许横向滚动，不能为了“全部塞下”删除文字完整性断言或把列压到不可读。</li>
+    <li>指定日期仅在“范围 = 指定日期”时出现；高级设置默认收起。截图验收必须先确认条件状态。</li>
+  </ul>
+  <div class="callout"><p><strong>UI 回归重点：</strong>960 / 1280 / 1680 / 2041 宽度、175% DPI、空账本、有数据、指定日期、高级展开与收起。当前第 21 项测试专门覆盖窄窗口重排和文字余量。</p></div>
+</section>
+
+<section class="doc-section">
+  <h2 class="heading" data-level="1">7. 构建与测试</h2>
+  <h3>7.1 工程约束</h3>
+  <ul class="list">
+    <li>传统 .NET Framework 4.8 类库，C# 5，Release / AnyCPU，输出为 MSIL。</li>
+    <li>主工程引用 ACT、FFXIV_ACT_Plugin 与 FFXIV_ACT_Plugin.Common；这些由宿主提供，均为 <span class="path">Private=False</span>，不进入运行时 ZIP。</li>
+    <li><span class="path">ACT.SubmarineLedger.sln</span> 当前只包含主工程；测试工程需要单独构建。</li>
+    <li>源码 ZIP 不包含 <span class="path">lib</span> 宿主 DLL，也不包含 .NET Framework 引用程序集。迁移后须从受信任的宿主安装或原项目 <span class="path">lib</span> 目录补齐编译引用。</li>
+    <li>本机编译引用基线：Advanced Combat Tracker 3.8.4.287、FFXIV_ACT_Plugin 3.0.0.3、FFXIV_ACT_Plugin.Common 3.0.0.0，来源为项目 <span class="path">lib</span> 目录。它们只是编译基线，不代表另一台机器的实际运行版本。</li>
+  </ul>
+  <p class="paragraph">本机当前使用的引用程序集位于下列临时目录。该目录可能被清理；在其他环境应重新准备官方 Microsoft.NETFramework.ReferenceAssemblies.net48 包，不要降低目标框架或修改全局环境来绕过。</p>
+  <pre class="code" data-lang="powershell"><code>$root = '&lt;项目目录&gt;'
+$msbuild = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\MSBuild.exe'
+$refs = '&lt;net48 引用程序集目录&gt;'
+
+&amp; $msbuild "$root\tests\ACT.SubmarineLedger.Tests.csproj" `
+  /t:Rebuild /p:Configuration=Release /p:Platform=AnyCPU `
+  /p:FrameworkPathOverride="$refs"
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+&amp; "$root\tests\bin\Release\ACT.SubmarineLedger.Tests.exe"
+exit $LASTEXITCODE</code></pre>
+  <p class="paragraph">预期最后一行：<strong>测试结果：通过 21，失败 0。</strong> 主 DLL 输出到 <span class="path">ACT.SubmarineLedger\bin\Release\ACT.SubmarineLedger.dll</span>。</p>
+  <h3>7.2 当前测试覆盖</h3>
+  <div class="card-grid" data-cols="3">
+    <div class="card"><h3>解析与采集</h3><p>Opcode、五个航点、畸形包、唯一艇名、多艇歧义、10 分钟去重与持久化。</p></div>
+    <div class="card"><h3>业务与数据</h3><p>价格优先级、控制器、商店价、金额溢出、CSV、物品目录、诊断开关、内存加载路径。</p></div>
+    <div class="card"><h3>界面与布局</h3><p>初始化、响应式列宽、175% DPI、高级设置、指定日期、完整文字、窄窗口重排。</p></div>
+  </div>
+</section>
+
+<section class="doc-section alt">
+  <h2 class="heading" data-level="1">8. 当前交付物与打包规则</h2>
+  <div class="callout" data-variant="warning"><p><strong>目录异常已核实：</strong>截至本文核对时，<span class="path">ACT.SubmarineLedger.Plugin.v1.3.1.zip</span> 已不在项目目录，可能已被移动。Release DLL、源码 ZIP 和预览图仍存在。不要假设插件 ZIP 已随源码 ZIP 一并交接；如确需交付，应从当前 Release 输出重新打包并重新验收。</p></div>
+  <div class="table-wrap">
+    <table class="table" data-caption="交接时文件状态">
+      <colgroup><col style="width:38%"><col style="width:18%"><col style="width:44%"></colgroup>
+      <thead><tr><th>文件 / 输出</th><th>当前状态</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td class="path">ACT.SubmarineLedger.Source.v1.3.1.zip</td><td>存在</td><td>549,437 字节，22 个源码 / 工程 / 资源文件，不含构建垃圾和宿主 DLL</td></tr>
+        <tr><td class="path">ACT.SubmarineLedger.Plugin.v1.3.1.zip</td><td>当前未找到</td><td>预期仅含 ACT.SubmarineLedger.dll 与 item-catalog.json</td></tr>
+        <tr><td class="path">ACT.SubmarineLedger.UI.v1.3.1-preview.png</td><td>存在</td><td>白粉主题 175% DPI 预览，不等于真实 ACT 验收</td></tr>
+        <tr><td class="path">ACT.SubmarineLedger\bin\Release\ACT.SubmarineLedger.dll</td><td>存在</td><td>90,112 字节，程序集版本 1.3.1.0，MSIL</td></tr>
+        <tr><td class="path">v1.2.1 / v1.3.0 历史包</td><td>保留</td><td>不要覆盖或删除；当前开发基线为 v1.3.1</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="paragraph">当前一致性指纹（2026-12-18 核对）：</p>
+  <pre class="code" data-lang="text"><code>Release DLL SHA-256：B2AF3CEEE88F3F62DE25E0B2655AF8629B40D6D21D9ABC6B2A4212672378BD6E
+源码 ZIP SHA-256：2CB1815589AE31C3610E0EF0E0FD5607853E3363AF2BBC1CA174B3DCCB546D0A</code></pre>
+  <p class="paragraph">一致性核对口径：先比较源码 ZIP 解压文件与当前源码，再确认程序集版本和 21 项测试；重新生成插件 ZIP 后，比较包内 DLL、物品目录与 Release 输出的 SHA-256。由于当前插件 ZIP 未找到，不能宣称已完成当前文件层面的三方一致。哈希匹配与测试通过只能证明交接文件一致和构建可用，不能单独证明 Release DLL 与当前源码严格同源；如需该结论，应在隔离目录从当前源码重建，并单独记录重建 DLL 哈希和测试结果。</p>
+  <ul class="list">
+    <li>运行时包只能包含插件自身 DLL 与必需的 item-catalog.json；不要加入 PDB、宿主 DLL、真实账本或设置。</li>
+    <li>源码包包含工程、源码、测试源码与资源；排除 bin、obj、TestScratch、真实数据、临时引用包和宿主 DLL。</li>
+    <li>ZIP 条目统一使用正斜杠，不含绝对路径或 <span class="path">..</span>；从最终 ZIP 解压后核对哈希、重建并运行全部测试。</li>
+    <li>本文档位于项目根目录，未加入已交付的 v1.3.1 源码 ZIP，避免事后改变已验收包。</li>
+  </ul>
+</section>
+
+<section class="doc-section">
+  <h2 class="heading" data-level="1">9. 已知限制与风险</h2>
+  <ul class="list">
+    <li><strong>真实宿主缺口：</strong>v1.3.1 的构建、175% 预览、离线测试和源码 ZIP 隔离重建已完成，但真实 ACT 加载与游戏内收艇未做最终端到端确认。实测记录应补齐 Windows、ACT、FFXIV 解析插件、游戏客户端版本、Universalis 大区、测试日期与 175% DPI 环境，不能用预览图或离线测试代替。</li>
+    <li><strong>游戏版本耦合：</strong>默认 Opcode、包长度与字段偏移可能随游戏或解析插件更新失效；不要凭经验盲改，先保留诊断样本并核对实际结构。</li>
+    <li><strong>艇名可能未确认：</strong>多艇相近返航、状态列表过期或缺失时，现有逻辑有意不关联身份。</li>
+    <li><strong>去重边界：</strong>相同 Payload 哈希在 10 分钟内会跳过；若未来出现合法重复收艇争议，应先设计可区分依据，再调整规则。</li>
+    <li><strong>目录缺失影响：</strong>item-catalog.json 不在 DLL 旁时仍可启动，但名称退化为“物品 #ID”，商店价不可用。</li>
+    <li><strong>联网边界：</strong>Universalis 查询失败不会阻断本地账本；网络可用性与价格时效需单独验证，不应混入离线通过率。</li>
+  </ul>
+</section>
+
+<section class="doc-section alt">
+  <h2 class="heading" data-level="1">10. 建议的下一步</h2>
+  <ol class="list">
+    <li>先找到或重新生成 v1.3.1 插件 ZIP，并确认 DLL 与当前 Release 输出一致。</li>
+    <li>在真实 ACT 的 175% DPI 环境加载，验证默认页、有数据、指定日期、高级展开 / 收起和手动价格窗口。</li>
+    <li>完成一次真实收艇，核对 Opcode、航点物品、10 分钟去重、艇名关联和账本落盘。</li>
+    <li>分别验证自动估价、手动价格优先、清除手动价、市场刷新、商店回收和当前筛选 CSV 导出。</li>
+    <li>若实测发现问题，先补回归测试和最小复现，再做小范围修改；不要借 UI 调整重构业务链路。</li>
+  </ol>
+  <div class="callout" data-variant="tip"><p><strong>交接完成标准：</strong>新 Agent 能独立回答“项目做什么、数据在哪里、如何构建测试、哪些文件必须随包、哪些行为尚未实测”，并在不读取真实用户账本的前提下复现 21 项测试。</p></div>
+</section>
+
+<section class="title end_page">
+  <h1>交接原则</h1>
+  <p>以当前源码和测试为准，以真实 ACT 验证补足最后边界；保留历史版本，不覆盖旧交付物，不把真实用户数据带入测试或源码包。</p>
+</section>
+
+</body>
+</html>

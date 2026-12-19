@@ -1383,7 +1383,7 @@ namespace ACT.SubmarineLedger.UI
 
                 if (!check.Success)
                 {
-                    _statusLabel.Text = "检查更新失败：" + check.Error;
+                    _statusLabel.Text = "检查更新失败：" + check.Error.Replace("\r\n", " ").Replace("\n", " ");
                     MessageBox.Show(this, "检查更新失败：\r\n" + check.Error, "检查更新",
                         MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
@@ -1419,8 +1419,9 @@ namespace ACT.SubmarineLedger.UI
 
                 if (!download.Success)
                 {
-                    _statusLabel.Text = "下载更新失败：" + download.Error;
-                    MessageBox.Show(this, "下载更新失败：\r\n" + download.Error, "更新未完成",
+                    _statusLabel.Text = "下载更新失败：" + download.Error.Replace("\r\n", " ").Replace("\n", " ");
+                    MessageBox.Show(this, "下载更新失败：\r\n" + download.Error +
+                        "\r\n\r\n可稍后重试，或前往 GitHub Releases 页面手动下载安装包。", "更新未完成",
                         MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }

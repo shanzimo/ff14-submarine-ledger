@@ -78,7 +78,12 @@ namespace ACT.SubmarineLedger.Services
         private static readonly string[] MirrorTemplates = new string[]
         {
             "https://raw.githubusercontent.com/{0}/{1}/main/",
-            "https://cdn.jsdelivr.net/gh/{0}/{1}@main/"
+            "https://gcore.jsdelivr.net/gh/{0}/{1}@main/",
+            "https://testingcf.jsdelivr.net/gh/{0}/{1}@main/",
+            "https://cdn.jsdelivr.net/gh/{0}/{1}@main/",
+            "https://fastly.jsdelivr.net/gh/{0}/{1}@main/",
+            "https://gh-proxy.com/https://raw.githubusercontent.com/{0}/{1}/main/",
+            "https://ghproxy.net/https://raw.githubusercontent.com/{0}/{1}/main/"
         };
 
         private readonly string _owner;
@@ -229,12 +234,14 @@ namespace ACT.SubmarineLedger.Services
             EnsureTls();
             UpdateCheckResult lastFailure = null;
             string[] urls = BuildResourceUrls(ManifestPath);
+            List<string> errors = new List<string>();
             for (int index = 0; index < urls.Length; index++)
             {
                 FetchResult response = await TryFetchStringAsync(urls[index]).ConfigureAwait(false);
                 if (!response.Success)
                 {
-                    lastFailure = CheckFailure("无法连接 GitHub 获取更新清单：" + response.Error);
+                    lastFailure = CheckFailure("无法连接更新源获取更新清单：" + response.Error);
+                    errors.Add(SourceName(urls[index]) + "：" + response.Error);
                     continue;
                 }
 
@@ -242,8 +249,11 @@ namespace ACT.SubmarineLedger.Services
                 if (evaluated.Success)
                     return evaluated;
                 lastFailure = evaluated;
+                errors.Add(SourceName(urls[index]) + "：" + evaluated.Error);
             }
 
+            if (errors.Count > 0)
+                return CheckFailure("无法从更新源获取有效更新清单：\r\n" + string.Join("\r\n", errors.ToArray()));
             return lastFailure ?? CheckFailure("没有可用的更新源");
         }
 
@@ -261,20 +271,31 @@ namespace ACT.SubmarineLedger.Services
             Directory.CreateDirectory(tempDirectory);
             string zipPath = Path.Combine(tempDirectory, "package-" + Guid.NewGuid().ToString("N") + ".zip");
             string lastError = null;
+            List<string> errors = new List<string>();
             string[] urls = BuildResourceUrls(manifest.Package);
+            string expectedSha256 = string.IsNullOrWhiteSpace(manifest.Sha256) ? null : manifest.Sha256.Trim();
             bool downloaded = false;
             for (int index = 0; index < urls.Length; index++)
             {
+                string url = urls[index];
                 try
                 {
-                    await DownloadToFileAsync(urls[index], zipPath).ConfigureAwait(false);
+                    await DownloadToFileAsync(url, zipPath).ConfigureAwait(false);
+                    // 部分镜像可能返回被拦截页面或旧缓存，必须在本轮就核对哈希，失败则换下一个源
+                    if (expectedSha256 != null)
+                    {
+                        string actualSha256 = ComputeSha256(zipPath);
+                        if (!string.Equals(actualSha256, expectedSha256, StringComparison.OrdinalIgnoreCase))
+                            throw new InvalidDataException("更新包校验失败（SHA-256 不一致）");
+                    }
                     downloaded = true;
                     lastError = null;
                     break;
                 }
                 catch (Exception exception)
                 {
-                    lastError = exception.Message;
+                    lastError = DescribeError(exception);
+                    errors.Add(SourceName(url) + "：" + lastError);
                     try
                     {
                         if (File.Exists(zipPath))
@@ -287,7 +308,12 @@ namespace ACT.SubmarineLedger.Services
             }
 
             if (!downloaded || !File.Exists(zipPath))
-                return DownloadFailure("下载更新包失败：" + (lastError ?? "未知错误"));
+            {
+                if (errors.Count == 0)
+                    return DownloadFailure("下载更新包失败：" + (lastError ?? "未知错误"));
+                return DownloadFailure("下载更新包失败，已尝试 " + errors.Count + " 个更新源：\r\n" +
+                    string.Join("\r\n", errors.ToArray()));
+            }
 
             try
             {
@@ -564,6 +590,8 @@ namespace ACT.SubmarineLedger.Services
                 request.UserAgent = "ACT.SubmarineLedger/1.0";
                 request.Timeout = 15000;
                 request.ReadWriteTimeout = 15000;
+                // 某些 jsDelivr 节点会把 ZIP 301 到不可达的 raw 域名，直接当作当前源失败并切换下一个源
+                request.AllowAutoRedirect = false;
 
                 using (WebResponse response = await request.GetResponseAsync().ConfigureAwait(false))
                 using (Stream stream = response.GetResponseStream())
@@ -575,7 +603,7 @@ namespace ACT.SubmarineLedger.Services
             }
             catch (Exception exception)
             {
-                return new FetchResult { Success = false, Error = exception.Message };
+                return new FetchResult { Success = false, Error = DescribeError(exception) };
             }
         }
 
@@ -583,17 +611,23 @@ namespace ACT.SubmarineLedger.Services
         {
             HttpWebRequest request = (HttpWebRequest)WebRequest.Create(url);
             request.Method = "GET";
-            request.Accept = "application/octet-stream";
+            request.Accept = "*/*";
             request.UserAgent = "ACT.SubmarineLedger/1.0";
-            request.Timeout = 30000;
-            request.ReadWriteTimeout = 30000;
+            request.Timeout = 25000;
+            request.ReadWriteTimeout = 25000;
+            request.AllowAutoRedirect = false;
 
             using (WebResponse response = await request.GetResponseAsync().ConfigureAwait(false))
-            using (Stream input = response.GetResponseStream())
-            using (FileStream output = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.None))
             {
-                await input.CopyToAsync(output).ConfigureAwait(false);
-                output.Flush();
+                HttpWebResponse httpResponse = response as HttpWebResponse;
+                if (httpResponse != null && httpResponse.ContentLength > MaxPackageBytes)
+                    throw new InvalidDataException("更新包大小异常");
+                using (Stream input = response.GetResponseStream())
+                using (FileStream output = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.None))
+                {
+                    await input.CopyToAsync(output).ConfigureAwait(false);
+                    output.Flush();
+                }
             }
 
             FileInfo info = new FileInfo(filePath);
@@ -608,6 +642,54 @@ namespace ACT.SubmarineLedger.Services
                 }
                 throw new InvalidDataException("更新包大小异常");
             }
+        }
+
+        private static string SourceName(string url)
+        {
+            Uri uri;
+            if (Uri.TryCreate(url, UriKind.Absolute, out uri) && !string.IsNullOrEmpty(uri.Host))
+                return uri.Host;
+            return "更新源";
+        }
+
+        private static string DescribeError(Exception exception)
+        {
+            WebException web = exception as WebException;
+            if (web != null)
+            {
+                HttpWebResponse response = web.Response as HttpWebResponse;
+                if (response != null)
+                {
+                    try
+                    {
+                        string detail = "HTTP " + ((int)response.StatusCode).ToString(CultureInfo.InvariantCulture);
+                        string location = response.Headers["Location"];
+                        Uri target;
+                        if (!string.IsNullOrWhiteSpace(location) &&
+                            Uri.TryCreate(location, UriKind.Absolute, out target))
+                            detail += "（跳转至 " + target.Host + "）";
+                        return detail;
+                    }
+                    finally
+                    {
+                        try
+                        {
+                            response.Close();
+                        }
+                        catch
+                        {
+                        }
+                    }
+                }
+                if (web.Status == WebExceptionStatus.NameResolutionFailure)
+                    return "域名解析失败";
+                if (web.Status == WebExceptionStatus.Timeout)
+                    return "连接超时";
+                if (web.Status == WebExceptionStatus.ConnectFailure)
+                    return "无法建立连接";
+            }
+            string message = exception.Message ?? string.Empty;
+            return string.IsNullOrWhiteSpace(message) ? exception.GetType().Name : message;
         }
 
         private static bool ValidatePackagePath(string package, out string error)

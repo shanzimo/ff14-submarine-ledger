@@ -928,9 +928,21 @@ namespace ACT.SubmarineLedger.Tests
             AssertContains(check.DownloadUrl,
                 "raw.githubusercontent.com/shanzimo/ff14-submarine-ledger/main/release/", "主下载地址错误");
             string[] manifestUrls = service.BuildResourceUrls(PluginUpdateService.ManifestPath);
-            AssertEqual(2, manifestUrls.Length, "更新源镜像数量错误");
-            AssertEqual("https://cdn.jsdelivr.net/gh/shanzimo/ff14-submarine-ledger@main/update/latest.json",
-                manifestUrls[1], "备用更新源地址错误");
+            AssertEqual(7, manifestUrls.Length, "更新源镜像数量错误");
+            AssertEqual("https://raw.githubusercontent.com/shanzimo/ff14-submarine-ledger/main/update/latest.json",
+                manifestUrls[0], "主更新源地址错误");
+            AssertTrue(Array.IndexOf(manifestUrls,
+                "https://gcore.jsdelivr.net/gh/shanzimo/ff14-submarine-ledger@main/update/latest.json") > 0,
+                "缺少 gcore.jsdelivr.net 备源");
+            AssertTrue(Array.IndexOf(manifestUrls,
+                "https://testingcf.jsdelivr.net/gh/shanzimo/ff14-submarine-ledger@main/update/latest.json") > 0,
+                "缺少 testingcf.jsdelivr.net 备源");
+            AssertTrue(Array.IndexOf(manifestUrls,
+                "https://cdn.jsdelivr.net/gh/shanzimo/ff14-submarine-ledger@main/update/latest.json") > 0,
+                "缺少 cdn.jsdelivr.net 备源");
+            AssertTrue(Array.IndexOf(manifestUrls,
+                "https://gh-proxy.com/https://raw.githubusercontent.com/shanzimo/ff14-submarine-ledger/main/update/latest.json") > 0,
+                "缺少 gh-proxy.com 备源");
 
             UpdateManifest same = new UpdateManifest();
             same.Version = "1.4.0";

@@ -4,7 +4,7 @@
 
 通过 FFXIV_ACT_Plugin 的 `NetworkReceived` 网络事件识别收艇结果，保存物品明细，并结合本地商店价、Universalis 市场均价和用户手动单价估算收益。
 
-- 当前版本：**v1.6.1**（程序集版本 1.6.1.0）；`release/ACT.SubmarineLedger.Plugin.v1.6.1.zip` 为当前发布包（粉白主色调界面 + 收益看板/收益报表，看板估值分列市场估价与商店回收，内嵌站酷快乐体 OFL 字库，无调试信息，不含本机路径）
+- 当前版本：**v1.6.2**（程序集版本 1.6.2.0）；`release/ACT.SubmarineLedger.Plugin.v1.6.2.zip` 为当前发布包（粉白主色调界面 + 收益看板/收益报表；修复更新下载在 raw.githubusercontent.com 不可达时不会切换可用镜像的问题）
 - 运行平台：.NET Framework 4.8，C# 5，AnyCPU / MSIL
 - 项目边界：不读取游戏内存、不注入或修改游戏、不主动上传账本；仅在刷新估价时按物品 ID 和大区向 Universalis 公共接口查询价格
 
@@ -23,7 +23,8 @@
 | `docs/ACT.SubmarineLedger.UI.v1.5.1-preview.png` | v1.5.1「粉白小潜号」175% DPI 本地 WinForms 渲染预览（历史保留） |
 | `docs/ACT.SubmarineLedger.UI.v1.5.0-preview.png` | v1.5.0「深海小潜号」预览图（历史保留，深色主色调版本） |
 | `docs/ACT.SubmarineLedger.UI.v1.3.1-preview.png` | v1.3.1 旧界面预览图（历史保留） |
-| `release/ACT.SubmarineLedger.Plugin.v1.6.1.zip` | 当前发布包，仅含 `ACT.SubmarineLedger.dll` 与 `item-catalog.json` |
+| `release/ACT.SubmarineLedger.Plugin.v1.6.2.zip` | 当前发布包，仅含 `ACT.SubmarineLedger.dll` 与 `item-catalog.json` |
+| `release/ACT.SubmarineLedger.Plugin.v1.6.1.zip` | v1.6.1 历史发布包（双估值看板） |
 | `release/ACT.SubmarineLedger.Plugin.v1.6.0.zip` | v1.6.0 历史发布包（收益看板与报表首版） |
 | `release/ACT.SubmarineLedger.Plugin.v1.5.1.zip` | v1.5.1 历史发布包（粉白主色调界面） |
 | `release/ACT.SubmarineLedger.Plugin.v1.5.0.zip` | v1.5.0 历史发布包（深海深色界面） |
@@ -95,6 +96,8 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 更新只读取本仓库的公开文件，不上传账本或任何本机数据。
 
+**更新源与容错（v1.6.2 增强）**：清单与安装包按顺序尝试 7 个源——`raw.githubusercontent.com`、`gcore.jsdelivr.net`、`testingcf.jsdelivr.net`、`cdn.jsdelivr.net`、`fastly.jsdelivr.net`、`gh-proxy.com`、`ghproxy.net`。下载请求不自动跟随跳转，避免部分 jsDelivr 节点把 ZIP 301 到无法解析的 raw 域名后直接失败；每个源下载后立刻核对清单内的 SHA-256，不一致则删除并换下一个源。全部源失败时，弹窗按源列出失败原因（如“域名解析失败”“HTTP 301”），并提示可前往 GitHub Releases 手动下载。
+
 ## 发布新版本（更新功能生效必须）
 
 1. 修改 `ACT.SubmarineLedger/Properties/AssemblyInfo.cs` 的 `AssemblyVersion` / `AssemblyFileVersion`（如 `1.4.0.0`），按要求构建并跑完全部测试；
@@ -121,6 +124,7 @@ git push origin vX.Y.Z
 - v1.5.1（粉白主色调改版 + 收成单小标题高 DPI 裁切修复）已通过 23 项离线测试与本地 WinForms 渲染核对（1280 逻辑宽度、768 逻辑宽度窄工具栏、空状态、指定日期、高级设置与手动单价弹窗）；**粉白界面尚未在真实 ACT 宿主中确认**，实机若有颜色对比或文字遮挡问题请反馈截图。
 - v1.6.0（收益看板：今天/本周/本月筛选、物品收益排行、累计收益趋势图；多段式收益报表导出；紧凑工具栏按钮宽度微调）已通过 27 项离线测试与本地 WinForms 渲染核对；v1.6.0 仅展示市场估值，已被 v1.6.1 取代。
 - v1.6.1（看板估值分列：物品收益排行按「市场估值 / 商店回收」双列显示并各带占比条，累计收益趋势改为市场粉色面积线 + 回收琥珀色折线的双轴图，报表 CSV 同步增加回收列）已通过 27 项离线测试（扩充了排行/趋势/报表/界面联动测试中的商店回收断言、仅有回收价条目与独立溢出保护）与本地 WinForms 渲染核对（1280×720、680 宽堆叠、175% DPI）；**v1.6.1 尚未在真实 ACT 宿主中确认**。
+- v1.6.2（修复更新下载）：实测在 `raw.githubusercontent.com` 域名解析失败、且 `cdn.jsdelivr.net` 对 ZIP 返回 301 的网络环境中，更新服务能自动切换到 `gcore.jsdelivr.net` 完成清单获取、ZIP 下载、SHA-256 校验与解包暂存；27 项离线测试通过。**注意**：v1.6.1 及更早版本的内置更新器仍是旧镜像逻辑，无法自行下载 v1.6.2，需要手动安装一次 v1.6.2，之后的新版本即可自动更新。
 - v1.6.0 的看板入口位于工具栏左侧「明细 / 看板」胶囊切换；旧版本升级后默认仍为明细视图，筛选范围恢复默认「全部时间」。
 - v1.4.0 → v1.4.1 的插件内「检查更新」自动更新链路已于 2026-12-18 在真实 ACT 中实测通过（检查清单、下载、SHA/版本校验、替换并重启生效）。
 - 默认 Opcode（探索结果 `02C3`、状态列表 `0150`）、包长度与字段偏移与游戏/解析插件版本耦合，游戏更新后需先诊断核对再修改。

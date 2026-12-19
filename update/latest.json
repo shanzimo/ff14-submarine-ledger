@@ -1,7 +1,7 @@
 {
-  "version": "1.5.1",
-  "package": "release/ACT.SubmarineLedger.Plugin.v1.5.1.zip",
-  "sha256": "9d700a5683e4abb9c2774fe70e2f6a02e10d1b2b88a3c68f6b0eefc049700297",
-  "notes": "v1.5.1：界面主色调改为粉白——草莓粉与奶油白为主，深梅色文字，薄荷与玫瑰金点缀；小潜号、卡片、收成单、弹窗、开关与表格同步换色；修复高 DPI 下收成单小标题被裁切的问题。",
-  "publishedAt": "2026-12-18"
+  "version": "1.6.0",
+  "package": "release/ACT.SubmarineLedger.Plugin.v1.6.0.zip",
+  "sha256": "f0bde9127a94200b541aad43d40ef23d196a885d6cde7cb637e0b97291483153",
+  "notes": "v1.6.0：新增收益看板——工具栏可切换「明细 / 看板」，时间范围新增今天、本周、本月，看板展示物品收益排行（TOP 5）与累计收益趋势图；看板视图下可一键导出含总览、排行、每日趋势与明细的多段式收益报表 CSV；紧凑工具栏按钮宽度微调。",
+  "publishedAt": "2026-12-19"
 }

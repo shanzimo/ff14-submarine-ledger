@@ -967,6 +967,178 @@ namespace ACT.SubmarineLedger.UI
         }
     }
 
+    /// <summary>粉白胶囊双段切换：明细 / 看板。</summary>
+    public sealed class LedgerViewTabs : Control
+    {
+        private static readonly string[] TabLabels = { "明细", "看板" };
+        private int _selectedIndex;
+        private int _hoverIndex = -1;
+
+        public LedgerViewTabs()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw |
+                ControlStyles.Selectable, true);
+            TabStop = true;
+            Cursor = Cursors.Hand;
+            BackColor = LedgerUiTheme.Surface;
+            Font = LedgerFonts.Display(9.5F);
+            AccessibleRole = AccessibleRole.PageTabList;
+            AccessibleName = "视图切换：收艇明细 / 收益看板";
+        }
+
+        public event EventHandler SelectedIndexChanged;
+
+        public int SelectedIndex
+        {
+            get { return _selectedIndex; }
+            set
+            {
+                int clamped = value < 0 ? 0 : (value > TabLabels.Length - 1 ? TabLabels.Length - 1 : value);
+                if (clamped == _selectedIndex)
+                    return;
+                _selectedIndex = clamped;
+                Invalidate();
+                EventHandler handler = SelectedIndexChanged;
+                if (handler != null)
+                    handler(this, EventArgs.Empty);
+            }
+        }
+
+        private int IndexAt(int x)
+        {
+            return x < Width / 2 ? 0 : 1;
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            int hover = IndexAt(e.X);
+            if (hover != _hoverIndex)
+            {
+                _hoverIndex = hover;
+                Invalidate();
+            }
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            _hoverIndex = -1;
+            Invalidate();
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button != MouseButtons.Left || !Enabled)
+                return;
+            Focus();
+            SelectedIndex = IndexAt(e.X);
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            if (e.KeyCode == Keys.Left)
+            {
+                SelectedIndex = SelectedIndex - 1;
+                e.Handled = true;
+            }
+            else if (e.KeyCode == Keys.Right)
+            {
+                SelectedIndex = SelectedIndex + 1;
+                e.Handled = true;
+            }
+        }
+
+        protected override void OnGotFocus(EventArgs e)
+        {
+            base.OnGotFocus(e);
+            Invalidate();
+        }
+
+        protected override void OnLostFocus(EventArgs e)
+        {
+            base.OnLostFocus(e);
+            Invalidate();
+        }
+
+        protected override void OnEnabledChanged(EventArgs e)
+        {
+            base.OnEnabledChanged(e);
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics graphics = e.Graphics;
+            graphics.Clear(BackColor);
+            if (Width <= 6 || Height <= 6)
+                return;
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            RectangleF track = new RectangleF(0.75F, 0.75F, Width - 1.5F, Height - 1.5F);
+            float radius = Math.Max(4F, track.Height / 2F);
+            using (GraphicsPath path = LedgerPaint.Rounded(track, radius))
+            {
+                using (SolidBrush fill = new SolidBrush(LedgerUiTheme.SwitchBg))
+                    graphics.FillPath(fill, path);
+                using (Pen pen = new Pen(LedgerPaint.Alpha(LedgerUiTheme.Accent, 140), 1.4F))
+                    graphics.DrawPath(pen, path);
+            }
+
+            float half = Width / 2F;
+            for (int index = 0; index < TabLabels.Length; index++)
+            {
+                RectangleF segment = new RectangleF(
+                    index == 0 ? 2F : half + 1F, 2F, Math.Max(2F, half - 3F), Math.Max(2F, Height - 4F));
+                bool selected = index == _selectedIndex;
+                bool hovered = Enabled && index == _hoverIndex && !selected;
+                float segmentRadius = Math.Max(3F, segment.Height / 2F);
+                if (selected)
+                {
+                    using (GraphicsPath segmentPath = LedgerPaint.Rounded(segment, segmentRadius))
+                    {
+                        using (LinearGradientBrush fill = new LinearGradientBrush(
+                            new RectangleF(segment.X, segment.Y, Math.Max(1F, segment.Width), segment.Height + 1F),
+                            LedgerUiTheme.AccentHover, LedgerUiTheme.Accent, LinearGradientMode.Vertical))
+                            graphics.FillPath(fill, segmentPath);
+                        using (Pen border = new Pen(LedgerUiTheme.Ink, 1.2F))
+                            graphics.DrawPath(border, segmentPath);
+                    }
+                }
+                else if (hovered)
+                {
+                    using (GraphicsPath segmentPath = LedgerPaint.Rounded(segment, segmentRadius))
+                    using (SolidBrush fill = new SolidBrush(LedgerUiTheme.Hover))
+                        graphics.FillPath(fill, segmentPath);
+                }
+
+                Color textColor = !Enabled
+                    ? LedgerUiTheme.Muted
+                    : (selected ? LedgerUiTheme.PrimaryText : LedgerUiTheme.Text);
+                Rectangle textBounds = new Rectangle((int)Math.Floor(segment.X), (int)Math.Floor(segment.Y),
+                    (int)Math.Ceiling(segment.Width), (int)Math.Ceiling(segment.Height));
+                TextRenderer.DrawText(graphics, TabLabels[index], Font, textBounds, textColor,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
+                    TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+            }
+
+            if (Focused && ShowKeyboardCues)
+            {
+                using (Pen focus = new Pen(LedgerUiTheme.AccentStrong, 1.4F))
+                {
+                    focus.DashStyle = DashStyle.Dash;
+                    focus.DashPattern = new float[] { 2.5F, 2F };
+                    using (GraphicsPath focusPath = LedgerPaint.Rounded(
+                        new RectangleF(2.5F, 2.5F, Math.Max(1F, Width - 5F), Math.Max(1F, Height - 5F)),
+                        Math.Max(2F, radius - 2F)))
+                        graphics.DrawPath(focus, focusPath);
+                }
+            }
+        }
+    }
+
     internal sealed class LedgerMark : Control
     {
         public LedgerMark()

@@ -4,7 +4,7 @@
 
 通过 FFXIV_ACT_Plugin 的 `NetworkReceived` 网络事件识别收艇结果，保存物品明细，并结合本地商店价、Universalis 市场均价和用户手动单价估算收益。
 
-- 当前版本：**v1.5.1**（程序集版本 1.5.1.0）；`release/ACT.SubmarineLedger.Plugin.v1.5.1.zip` 为当前发布包（粉白主色调界面，内嵌站酷快乐体 OFL 字库，无调试信息，不含本机路径）
+- 当前版本：**v1.6.0**（程序集版本 1.6.0.0）；`release/ACT.SubmarineLedger.Plugin.v1.6.0.zip` 为当前发布包（粉白主色调界面 + 收益看板与收益报表，内嵌站酷快乐体 OFL 字库，无调试信息，不含本机路径）
 - 运行平台：.NET Framework 4.8，C# 5，AnyCPU / MSIL
 - 项目边界：不读取游戏内存、不注入或修改游戏、不主动上传账本；仅在刷新估价时按物品 ID 和大区向 Universalis 公共接口查询价格
 
@@ -16,12 +16,14 @@
 | `ACT.SubmarineLedger/` | 插件源码（采集解析、控制器、存储、服务、界面；`UI/LedgerSkin.cs` 为「粉白小潜号」皮肤层） |
 | `ACT.SubmarineLedger/Resources/ZCOOLKuaiLe-Regular.ttf`、`ZCOOLKuaiLe-OFL.txt` | 内嵌的站酷快乐体字库（仅用于标题/按钮/票根数字）与 SIL OFL 1.1 许可文本 |
 | `ACT.SubmarineLedger/Resources/item-catalog.json` | 随包物品名称与商店价目录（51,228 条） |
-| `tests/` | 离线测试工程（23 项，使用独立临时目录，不读真实账本） |
+| `tests/` | 离线测试工程（27 项，使用独立临时目录，不读真实账本） |
 | `docs/山末的潜水艇收益计算器_插件交接说明.html` | 插件交接与维护说明 |
-| `docs/ACT.SubmarineLedger.UI.v1.5.1-preview.png` | v1.5.1「粉白小潜号」175% DPI 本地 WinForms 渲染预览（仅供看排版，不等于真实 ACT 验收） |
+| `docs/ACT.SubmarineLedger.UI.v1.6.0-preview.png` | v1.6.0 收益看板本地 WinForms 渲染预览（1280×720，仅供看排版，不等于真实 ACT 验收） |
+| `docs/ACT.SubmarineLedger.UI.v1.5.1-preview.png` | v1.5.1「粉白小潜号」175% DPI 本地 WinForms 渲染预览（历史保留） |
 | `docs/ACT.SubmarineLedger.UI.v1.5.0-preview.png` | v1.5.0「深海小潜号」预览图（历史保留，深色主色调版本） |
 | `docs/ACT.SubmarineLedger.UI.v1.3.1-preview.png` | v1.3.1 旧界面预览图（历史保留） |
-| `release/ACT.SubmarineLedger.Plugin.v1.5.1.zip` | 当前发布包，仅含 `ACT.SubmarineLedger.dll` 与 `item-catalog.json` |
+| `release/ACT.SubmarineLedger.Plugin.v1.6.0.zip` | 当前发布包，仅含 `ACT.SubmarineLedger.dll` 与 `item-catalog.json` |
+| `release/ACT.SubmarineLedger.Plugin.v1.5.1.zip` | v1.5.1 历史发布包（粉白主色调界面） |
 | `release/ACT.SubmarineLedger.Plugin.v1.5.0.zip` | v1.5.0 历史发布包（深海深色界面） |
 | `release/ACT.SubmarineLedger.Plugin.v1.4.1.zip` | v1.4.1 历史发布包（界面改版前最后一版） |
 | `release/ACT.SubmarineLedger.Plugin.v1.4.0.zip` | v1.4.0 历史发布包（新增检查更新功能的首个版本） |
@@ -39,7 +41,27 @@ WinForms 界面整体为 FF14 萌系手账风格，全部在 `UI/LedgerSkin.cs` 
 - **表格**：表头浅粉底分组着色（商店回收为暖棕橙 `#9A4E12`、市场估值为深薄荷 `#146F61`），行间粉色虚线分隔，选中行为浅粉 `#FFD3E0` 并带草莓粉左侧条；HQ 为草莓粉星标贴纸、NQ 为白底描边胶囊；价格来源按「U价·大区 / 手动价」绘制为薄荷 / 莓红胶囊标签；浅色主题下表格滚动条使用系统默认浅色样式。
 - **弹窗**：`ManualPriceDialog` 为淡粉底无边框圆角莓红描边弹窗，内含白底物品框与玫瑰金币章；`ManualPriceDialog(DisplayLootRow, hostDpi)` 签名与 `UnitPrice` 不变。
 - **高 DPI 修正**：收成单小标题行高按字体实际高度计算（此前在 175% 缩放下顶部会被裁切）。
-- **兼容性**：保留原有控件名称、布局尺寸与 175% DPI 手动缩放逻辑；`tests/Program.cs` 中 `DateTimePicker` 引用为 `LedgerDatePicker`，23 项测试全部保留并通过。
+- **兼容性**：保留原有控件名称、布局尺寸与 175% DPI 手动缩放逻辑；`tests/Program.cs` 中 `DateTimePicker` 引用为 `LedgerDatePicker`，27 项测试全部通过。
+
+## 收益看板与收益报表（v1.6.0 新增）
+
+### 时间维度筛选
+
+范围下拉新增 **本周** 与 **本月**，完整选项为：全部时间 / 今天 / 本周 / 本月 / 近 7 天 / 近 30 天 / 指定日期。边界按本地自然日计算：本周从周一 00:00 到下周一 00:00，本月从当月 1 日到下月 1 日；筛选对明细表格、汇总收成单、收益看板与导出内容同时生效。
+
+### 收益看板（工具栏切到「看板」）
+
+- 工具栏左侧原有「收艇明细」标题改为 **明细 / 看板** 胶囊切换；两个视图共用同一套范围、关键词与汇总条，切换不丢筛选。
+- **物品收益排行**：按市场估值降序显示前 5 项（NQ/HQ 分开统计，同物品跨收艇合并数量与估值），每行带排名圆章、数量、估值与按最高项缩放的草莓粉占比条；未估价条目在底部提示“另有 N 条待估价，未计入排行”。
+- **累计收益趋势**：按自然日汇总已估价条目的市场估值并累加，空档日自动持平；跨度较大时按等距桶合并（最多 180 点）。自绘粉色渐变面积图、折线、末端高亮圆点、横向网格与首末日日期。
+- 窄窗口（逻辑宽度 < 720）自动上下堆叠为两张卡片；高度不足时面板可滚动，不挤压上方工具栏与汇总。
+- 新文件：`Services/LedgerAnalytics.cs`（`LedgerRangeOptions`、`LedgerAnalytics` 纯函数聚合）、`UI/LedgerDashboard.cs`（自绘看板），`UI/LedgerSkin.cs` 新增 `LedgerViewTabs` 自绘胶囊切换。
+
+### 导出账本
+
+- **明细视图**：「导出当前明细」保持不变，导出当前筛选后的逐条物品明细 CSV。
+- **看板视图**：同一按钮变为「导出收益报表」，一键导出多段式 CSV（UTF-8 BOM，Excel 可直接打开）：收成总览 → 物品收益排行 → 每日收益趋势 → 收艇明细；包含统计范围、导出时间与估值口径说明，字段按 CSV 规则转义，适合存档、Excel 对账或转发给部队成员。
+- 控制器新增 `ExportReportCsv(path, rows, rangeLabel)`；`CsvExporter.ExportReport(...)` 可独立调用。
 
 ## 构建与测试
 
@@ -59,7 +81,7 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 & 'tests\bin\Release\ACT.SubmarineLedger.Tests.exe'
 ```
 
-预期最后一行：`测试结果：通过 23，失败 0。`
+预期最后一行：`测试结果：通过 27，失败 0。`
 
 ## 插件内检查更新（v1.4.0 新增）
 
@@ -96,6 +118,8 @@ git push origin vX.Y.Z
 - v1.4.0 / v1.4.1 已通过 23 项离线测试（含更新清单校验、安装包替换、延迟安装脚本与界面入口）。
 - v1.5.0 已通过 23 项离线测试与本地 175% DPI 渲染核对，并由用户在真实 ACT 宿主中加载确认界面正常。
 - v1.5.1（粉白主色调改版 + 收成单小标题高 DPI 裁切修复）已通过 23 项离线测试与本地 WinForms 渲染核对（1280 逻辑宽度、768 逻辑宽度窄工具栏、空状态、指定日期、高级设置与手动单价弹窗）；**粉白界面尚未在真实 ACT 宿主中确认**，实机若有颜色对比或文字遮挡问题请反馈截图。
+- v1.6.0（收益看板：今天/本周/本月筛选、物品收益排行、累计收益趋势图；多段式收益报表导出；紧凑工具栏按钮宽度微调）已通过 27 项离线测试（新增 4 项：聚合统计与溢出保护、时间范围自然日边界、报表 CSV 多段与转义、看板视图切换与筛选联动）以及本地 WinForms 渲染核对（1280×720 明细/看板、175% DPI 窄窗口、680 宽上下堆叠布局）；**v1.6.0 尚未在真实 ACT 宿主中确认**。
+- v1.6.0 的看板入口位于工具栏左侧「明细 / 看板」胶囊切换；旧版本升级后默认仍为明细视图，筛选范围恢复默认「全部时间」。
 - v1.4.0 → v1.4.1 的插件内「检查更新」自动更新链路已于 2026-12-18 在真实 ACT 中实测通过（检查清单、下载、SHA/版本校验、替换并重启生效）。
 - 默认 Opcode（探索结果 `02C3`、状态列表 `0150`）、包长度与字段偏移与游戏/解析插件版本耦合，游戏更新后需先诊断核对再修改。
 - 收艇结果包本身不含潜艇身份；仅在状态列表 30 分钟窗口内、返航时间 15 分钟窗口内且唯一候选时才自动关联艇名，否则保留“未确认”。

@@ -52,6 +52,10 @@ namespace ACT.SubmarineLedger.Tests
             Run("ACT 175% 窄窗口重排与文字余量", TestCompactHostDpiLayout);
             Run("插件更新清单校验与安装包替换", TestUpdateManifestAndPackage);
             Run("界面检查更新入口与延迟安装脚本", TestUpdateUiAndDeferredScript);
+            Run("收益看板统计：排行、累计趋势与时间边界", TestRevenueAnalytics);
+            Run("今天/本周/本月筛选与自然日边界", TestRangeResolutionAndFilter);
+            Run("收益报表 CSV：总览、排行、趋势与明细", TestReportCsv);
+            Run("收益看板视图切换与筛选数据联动", TestDashboardViewAndRangeUi);
 
             Console.WriteLine();
             Console.WriteLine("测试结果：通过 " + _passed + "，失败 " + _failed + "。");
@@ -541,7 +545,7 @@ namespace ACT.SubmarineLedger.Tests
                     AssertEqual(210, (int)root.RowStyles[1].Height, "175% 设置区高度错误");
 
                     ComboBox range = FindControl<ComboBox>(page, "RangeInput");
-                    range.SelectedIndex = 4;
+                    range.SelectedIndex = LedgerRangeOptions.SpecificDate;
                     Application.DoEvents();
                     TableLayoutPanel dateRow = FindControl<TableLayoutPanel>(page, "SpecificDateRow");
                     AssertTrue(dateRow.Visible, "175% 下指定日期行未展开");
@@ -652,7 +656,7 @@ namespace ACT.SubmarineLedger.Tests
                         "指定日期筛选控件未完整创建");
                     AssertTrue(!dateRow.Visible, "默认全部时间不应显示日期选择行");
 
-                    range.SelectedIndex = 4;
+                    range.SelectedIndex = LedgerRangeOptions.SpecificDate;
                     dateInput.Value = selectedDay;
                     Application.DoEvents();
                     AssertTrue(dateRow.Visible, "选择指定日期后应显示日期选择行。范围=" + range.SelectedIndex +
@@ -723,7 +727,7 @@ namespace ACT.SubmarineLedger.Tests
                     ComboBox range = FindControl<ComboBox>(page, "RangeInput");
                     LedgerDatePicker dateInput = FindControl<LedgerDatePicker>(page, "SpecificDateInput");
                     TableLayoutPanel dateRow = FindControl<TableLayoutPanel>(page, "SpecificDateRow");
-                    range.SelectedIndex = 4;
+                    range.SelectedIndex = LedgerRangeOptions.SpecificDate;
                     dateInput.Value = DateTime.Today;
                     Application.DoEvents();
                     AssertTrue(dateRow.Visible, "有数据布局测试未展开指定日期行。范围=" + range.SelectedIndex +
@@ -798,7 +802,7 @@ namespace ACT.SubmarineLedger.Tests
                     host.Controls.Add(page);
                     host.Show();
                     ComboBox range = FindControl<ComboBox>(page, "RangeInput");
-                    range.SelectedIndex = 4;
+                    range.SelectedIndex = LedgerRangeOptions.SpecificDate;
                     FindControl<LedgerDatePicker>(page, "SpecificDateInput").Value = DateTime.Today;
                     Application.DoEvents();
 
@@ -811,7 +815,7 @@ namespace ACT.SubmarineLedger.Tests
                         string context = width + " 宽度 / 175% DPI";
                         string[] labelNames =
                         {
-                            "TitleLabel", "DataCenterLabel", "EntriesLabel", "GridTitle", "RangeLabel",
+                            "TitleLabel", "DataCenterLabel", "EntriesLabel", "RangeLabel",
                             "KeywordLabel", "SpecificDateLabel", "SpecificDateHint"
                         };
                         foreach (string name in labelNames)
@@ -823,6 +827,11 @@ namespace ACT.SubmarineLedger.Tests
                             AssertControlInside(page, label, context + " " + name);
                             AssertTextFits(label, 4, context + " " + name);
                         }
+
+                        Control viewTabs = FindControl<Control>(page, "ViewTabs");
+                        AssertTrue(viewTabs != null, context + " 未找到视图切换");
+                        AssertControlInside(page, viewTabs, context + " 视图切换");
+                        AssertTrue(viewTabs.Width >= 40 && viewTabs.Height >= 20, context + " 视图切换空间不足");
 
                         string[] buttonNames =
                         {
@@ -1063,6 +1072,275 @@ namespace ACT.SubmarineLedger.Tests
                     int requiredWidth = TextRenderer.MeasureText(updateItem.Text, updateItem.Font).Width + 8;
                     AssertTrue(requiredWidth <= updateItem.Bounds.Width,
                         "检查更新入口文字空间不足，需要 " + requiredWidth + "，实际 " + updateItem.Bounds.Width);
+                }
+            }
+        }
+
+        private static void TestRevenueAnalytics()
+        {
+            List<DisplayLootRow> rows = new List<DisplayLootRow>
+            {
+                new DisplayLootRow
+                {
+                    VoyageId = "v1", CollectedAt = new DateTime(2026, 12, 14, 10, 0, 0),
+                    ItemId = 100, ItemName = "草莓", IsHq = false, Quantity = 2, TotalPrice = 300
+                },
+                new DisplayLootRow
+                {
+                    VoyageId = "v1", CollectedAt = new DateTime(2026, 12, 14, 10, 0, 0),
+                    ItemId = 200, ItemName = "奶油", IsHq = true, Quantity = 1, TotalPrice = 500
+                },
+                new DisplayLootRow
+                {
+                    VoyageId = "v2", CollectedAt = new DateTime(2026, 12, 16, 9, 0, 0),
+                    ItemId = 100, ItemName = "草莓", IsHq = false, Quantity = 3, TotalPrice = 450
+                },
+                new DisplayLootRow
+                {
+                    VoyageId = "v2", CollectedAt = new DateTime(2026, 12, 16, 9, 0, 0),
+                    ItemId = 300, ItemName = "未估价", IsHq = false, Quantity = 4, TotalPrice = null
+                }
+            };
+
+            List<ItemRevenueRank> ranking = LedgerAnalytics.BuildItemRanking(rows, 0);
+            AssertEqual(2, ranking.Count, "排行应只统计已估价物品并区分 NQ/HQ");
+            AssertEqual((uint)100, ranking[0].ItemId, "排行第一名物品错误");
+            AssertEqual(5L, ranking[0].Quantity, "同物品 NQ 数量未合并");
+            AssertEqual(750L, ranking[0].EstimatedGil, "同物品 NQ 估值未合并");
+            AssertEqual(2, ranking[0].RowCount, "排行条目计数错误");
+            AssertEqual((uint)200, ranking[1].ItemId, "排行第二名物品错误");
+            AssertEqual(1, LedgerAnalytics.BuildItemRanking(rows, 1).Count, "排行 TopN 截断失败");
+
+            List<DailyRevenuePoint> trend = LedgerAnalytics.BuildCumulativeTrend(rows, 30);
+            AssertEqual(3, trend.Count, "趋势应按自然日补齐空档");
+            AssertEqual(new DateTime(2026, 12, 14), trend[0].Date, "趋势首日错误");
+            AssertEqual(800L, trend[0].CumulativeGil, "趋势首日累计错误");
+            AssertEqual(new DateTime(2026, 12, 15), trend[1].Date, "趋势中间日应补齐");
+            AssertEqual(0L, trend[1].DayGil, "趋势空档日当日估值应为零");
+            AssertEqual(800L, trend[1].CumulativeGil, "趋势空档日累计应持平");
+            AssertEqual(1250L, trend[2].CumulativeGil, "趋势末日累计错误");
+
+            List<DailyRevenuePoint> coarse = LedgerAnalytics.BuildCumulativeTrend(rows, 2);
+            AssertTrue(coarse.Count <= 2, "趋势合并后点数不应超过上限");
+            AssertEqual(1250L, coarse[coarse.Count - 1].CumulativeGil, "合并后累计总额应保持一致");
+            AssertEqual(0, LedgerAnalytics.BuildCumulativeTrend(new List<DisplayLootRow>(), 10).Count,
+                "无数据时趋势应为空");
+            AssertEqual(0, LedgerAnalytics.BuildItemRanking(null, 5).Count, "空输入排行应为空");
+
+            List<DisplayLootRow> overflowRows = new List<DisplayLootRow>
+            {
+                new DisplayLootRow { ItemId = 1, ItemName = "大额", Quantity = 1, TotalPrice = long.MaxValue },
+                new DisplayLootRow { ItemId = 1, ItemName = "大额", Quantity = 1, TotalPrice = 1 }
+            };
+            AssertEqual(long.MaxValue, LedgerAnalytics.BuildItemRanking(overflowRows, 5)[0].EstimatedGil,
+                "排行金额溢出应封顶");
+            AssertEqual(long.MaxValue, LedgerAnalytics.BuildCumulativeTrend(overflowRows, 5)[0].CumulativeGil,
+                "趋势金额溢出应封顶");
+        }
+
+        private static void TestRangeResolutionAndFilter()
+        {
+            DateTime today = new DateTime(2026, 12, 16); // 周三
+            DateTime? from;
+            DateTime? to;
+            string label;
+            LedgerRangeOptions.Resolve(LedgerRangeOptions.Today, today, today, out from, out to, out label);
+            AssertEqual(today, from.Value, "今天起始错误");
+            AssertEqual(today.AddDays(1), to.Value, "今天结束错误");
+            LedgerRangeOptions.Resolve(LedgerRangeOptions.ThisWeek, today, today, out from, out to, out label);
+            AssertEqual(new DateTime(2026, 12, 14), from.Value, "本周应从周一开始");
+            AssertEqual(new DateTime(2026, 12, 21), to.Value, "本周应到下周一边界");
+            LedgerRangeOptions.Resolve(LedgerRangeOptions.ThisMonth, today, today, out from, out to, out label);
+            AssertEqual(new DateTime(2026, 12, 1), from.Value, "本月起始错误");
+            AssertEqual(new DateTime(2027, 1, 1), to.Value, "本月结束边界错误");
+            LedgerRangeOptions.Resolve(LedgerRangeOptions.Last7Days, today, today, out from, out to, out label);
+            AssertEqual(new DateTime(2026, 12, 10), from.Value, "近 7 天起始错误");
+            LedgerRangeOptions.Resolve(LedgerRangeOptions.Last30Days, today, today, out from, out to, out label);
+            AssertEqual(new DateTime(2026, 11, 17), from.Value, "近 30 天起始错误");
+            LedgerRangeOptions.Resolve(LedgerRangeOptions.All, today, today, out from, out to, out label);
+            AssertTrue(!from.HasValue && !to.HasValue, "全部时间不应限制边界");
+            AssertEqual(7, LedgerRangeOptions.Labels.Length, "时间范围选项数量错误");
+            AssertEqual("指定日期", LedgerRangeOptions.Labels[LedgerRangeOptions.SpecificDate], "指定日期选项索引错误");
+
+            string directory = NewScratch("range-filter");
+            LedgerStore store = new LedgerStore(Path.Combine(directory, "voyages.json"));
+            AddVoyageWithLoot(store, new DateTime(2026, 12, 16, 9, 0, 0), "today", 21792, 1, false, "今日艇");
+            AddVoyageWithLoot(store, new DateTime(2026, 12, 14, 9, 0, 0), "monday", 21793, 1, false, "本周艇");
+            AddVoyageWithLoot(store, new DateTime(2026, 12, 13, 23, 0, 0), "sunday", 21794, 1, false, "上周艇");
+            AddVoyageWithLoot(store, new DateTime(2026, 11, 30, 9, 0, 0), "lastmonth", 21795, 1, false, "上月艇");
+            LedgerController controller = new LedgerController(directory, string.Empty);
+
+            LedgerRangeOptions.Resolve(LedgerRangeOptions.ThisWeek, today, today, out from, out to, out label);
+            List<DisplayLootRow> weekRows = controller.GetDisplayRows(from, to, string.Empty);
+            AssertEqual(2, weekRows.Count, "本周筛选结果错误");
+            AssertTrue(weekRows.Any(delegate(DisplayLootRow row) { return row.ItemId == 21792; }), "本周缺少今天记录");
+            AssertTrue(weekRows.Any(delegate(DisplayLootRow row) { return row.ItemId == 21793; }), "本周缺少周一记录");
+            AssertTrue(!weekRows.Any(delegate(DisplayLootRow row) { return row.ItemId == 21794 || row.ItemId == 21795; }),
+                "本周不应包含上周或上月记录");
+
+            LedgerRangeOptions.Resolve(LedgerRangeOptions.ThisMonth, today, today, out from, out to, out label);
+            List<DisplayLootRow> monthRows = controller.GetDisplayRows(from, to, string.Empty);
+            AssertEqual(3, monthRows.Count, "本月筛选结果错误");
+            AssertTrue(!monthRows.Any(delegate(DisplayLootRow row) { return row.ItemId == 21795; }),
+                "本月不应包含上月记录");
+
+            LedgerRangeOptions.Resolve(LedgerRangeOptions.Today, today, today, out from, out to, out label);
+            AssertEqual(1, controller.GetDisplayRows(from, to, string.Empty).Count, "今天筛选结果错误");
+        }
+
+        private static void TestReportCsv()
+        {
+            string directory = NewScratch("report-csv");
+            string path = Path.Combine(directory, "报表.csv");
+            List<DisplayLootRow> rows = new List<DisplayLootRow>
+            {
+                new DisplayLootRow
+                {
+                    VoyageId = "v1", CollectedAt = new DateTime(2026, 12, 16, 8, 30, 0),
+                    SubmarineName = "测试艇", SubmarineSlot = 1, SectorId = 12,
+                    ItemId = 21792, ItemName = "草莓,\"蛋糕\"", Quantity = 3, IsHq = false,
+                    ShopUnitPrice = 16, ShopTotalPrice = 48, UnitPrice = 100, TotalPrice = 300,
+                    PriceSource = "手动,测试", PriceUpdatedAt = new DateTime(2026, 12, 16, 9, 0, 0)
+                },
+                new DisplayLootRow
+                {
+                    VoyageId = "v2", CollectedAt = new DateTime(2026, 12, 17, 8, 30, 0),
+                    SubmarineName = "测试艇", SubmarineSlot = 1, SectorId = 13,
+                    ItemId = 21793, ItemName = "奶油", Quantity = 1, IsHq = true,
+                    UnitPrice = 200, TotalPrice = 200, PriceSource = "U价·陆行鸟"
+                },
+                new DisplayLootRow
+                {
+                    VoyageId = "v3", CollectedAt = new DateTime(2026, 12, 16, 9, 0, 0),
+                    SubmarineName = "测试艇", SubmarineSlot = 1, SectorId = 12,
+                    ItemId = 21794, ItemName = "待估价物品", Quantity = 4, IsHq = false,
+                    PriceSource = "暂无价格"
+                }
+            };
+            LedgerController controller = new LedgerController(directory, string.Empty);
+            controller.ExportReportCsv(path, rows, "本周 12-14 ~ 12-20");
+            byte[] bytes = File.ReadAllBytes(path);
+            AssertTrue(bytes.Length > 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF,
+                "收益报表应包含 UTF-8 BOM");
+            string csv = File.ReadAllText(path, Encoding.UTF8);
+            AssertContains(csv, "统计范围,本周 12-14 ~ 12-20", "收益报表缺少统计范围");
+            AssertContains(csv, "【收成总览】", "收益报表缺少总览段");
+            AssertContains(csv, "收艇次数,3", "收益报表收艇次数错误");
+            AssertContains(csv, "物品明细条数,3", "收益报表明细条数错误");
+            AssertContains(csv, "市场估值(Gil),500", "收益报表市场估值错误");
+            AssertContains(csv, "商店回收(Gil),48", "收益报表商店回收错误");
+            AssertContains(csv, "待估价条数,1", "收益报表待估价条数错误");
+            AssertContains(csv, "【物品收益排行】", "收益报表缺少排行段");
+            AssertContains(csv, "1,21792,\"草莓,\"\"蛋糕\"\"\",NQ,3,300,60.0%", "收益报表排行内容或转义错误");
+            AssertContains(csv, "2,21793,奶油,HQ,1,200,40.0%", "收益报表第二行排行错误");
+            AssertContains(csv, "【每日收益趋势】", "收益报表缺少趋势段");
+            AssertContains(csv, "2026-12-16,300,300", "收益报表趋势首日错误");
+            AssertContains(csv, "2026-12-17,200,500", "收益报表趋势次日错误");
+            AssertContains(csv, "【收艇明细】", "收益报表缺少明细段");
+            AssertContains(csv, "\"手动,测试\"", "收益报表明细未转义价格来源");
+            AssertContains(csv, "待估价物品", "收益报表明细缺少未估价条目");
+        }
+
+        private static void TestDashboardViewAndRangeUi()
+        {
+            string directory = NewScratch("ui-dashboard");
+            LedgerStore store = new LedgerStore(Path.Combine(directory, "voyages.json"));
+            DateTime today = DateTime.Today;
+            AddVoyageWithLoot(store, today.AddHours(9), "dashboard-today", 21792, 2, false, "今日艇");
+            AddVoyageWithLoot(store, today.AddDays(-3).AddHours(9), "dashboard-week", 21793, 1, false, "本周艇");
+            AddVoyageWithLoot(store, today.AddDays(-20).AddHours(9), "dashboard-month", 21794, 5, false, "月内艇");
+
+            LedgerController controller = new LedgerController(directory, string.Empty);
+            PluginSettings settings = controller.GetSettings();
+            settings.AutoPriceEnabled = false;
+            controller.SaveSettings(settings);
+            controller.SetManualPrice(21792, false, 100);
+            controller.SetManualPrice(21793, false, 200);
+            controller.SetManualPrice(21794, false, 50);
+
+            using (Form host = new Form())
+            {
+                host.ClientSize = new Size(1280, 720);
+                host.ShowInTaskbar = false;
+                host.Opacity = 0D;
+                using (LedgerPage page = new LedgerPage(controller))
+                {
+                    page.Dock = DockStyle.Fill;
+                    host.Controls.Add(page);
+                    host.Show();
+                    Application.DoEvents();
+
+                    ComboBox range = FindControl<ComboBox>(page, "RangeInput");
+                    DataGridView grid = FindControl<DataGridView>(page, "LedgerGrid");
+                    LedgerViewTabs tabs = FindControl<LedgerViewTabs>(page, "ViewTabs");
+                    LedgerDashboardView dashboard = FindControl<LedgerDashboardView>(page, "DashboardView");
+                    Button export = FindControl<Button>(page, "ExportButton");
+                    AssertTrue(range != null && grid != null && tabs != null && dashboard != null && export != null,
+                        "收益看板相关控件未完整创建");
+                    AssertEqual(7, range.Items.Count, "时间范围选项数量错误");
+                    AssertEqual("本周", range.Items[LedgerRangeOptions.ThisWeek].ToString(), "缺少本周选项");
+                    AssertEqual("本月", range.Items[LedgerRangeOptions.ThisMonth].ToString(), "缺少本月选项");
+                    AssertEqual(LedgerRangeOptions.SpecificDate, range.Items.Count - 1, "指定日期应位于选项末尾");
+
+                    AssertEqual(3, grid.Rows.Count, "默认全部时间明细数量错误");
+                    AssertTrue(grid.Visible && !dashboard.Visible, "默认应显示收艇明细");
+                    AssertEqual("导出当前明细", export.Text, "默认导出按钮文字错误");
+
+                    tabs.SelectedIndex = 1;
+                    Application.DoEvents();
+                    AssertTrue(!grid.Visible && dashboard.Visible, "切换到看板后未显示收益看板");
+                    AssertEqual("导出收益报表", export.Text, "看板视图导出按钮文字错误");
+                    AssertEqual(3, dashboard.Ranking.Count, "看板排行未包含全部已估价物品");
+                    AssertTrue(dashboard.Trend.Count >= 1, "看板趋势为空");
+                    AssertEqual(650L, dashboard.Trend[dashboard.Trend.Count - 1].CumulativeGil, "看板趋势累计估值错误");
+
+                    range.SelectedIndex = LedgerRangeOptions.Today;
+                    Application.DoEvents();
+                    AssertEqual(1, grid.Rows.Count, "今天筛选应只保留 1 条记录");
+                    AssertEqual((uint)21792, ((DisplayLootRow)grid.Rows[0].Tag).ItemId, "今天筛选记录错误");
+                    AssertTrue(dashboard.Ranking.Count == 1 && dashboard.Ranking[0].ItemId == 21792,
+                        "看板排行未跟随今天筛选更新");
+                    AssertEqual(200L, dashboard.Trend[dashboard.Trend.Count - 1].CumulativeGil, "看板趋势未跟随筛选更新");
+
+                    DateTime? weekFrom;
+                    DateTime? weekTo;
+                    string weekLabel;
+                    LedgerRangeOptions.Resolve(LedgerRangeOptions.ThisWeek, today, today,
+                        out weekFrom, out weekTo, out weekLabel);
+                    range.SelectedIndex = LedgerRangeOptions.ThisWeek;
+                    Application.DoEvents();
+                    AssertTrue(grid.Rows.Count >= 1 && grid.Rows.Count <= 3, "本周筛选结果数量异常");
+                    for (int index = 0; index < grid.Rows.Count; index++)
+                    {
+                        DateTime collectedAt = ((DisplayLootRow)grid.Rows[index].Tag).CollectedAt;
+                        AssertTrue(collectedAt >= weekFrom.Value && collectedAt < weekTo.Value, "本周筛选包含范围外记录");
+                    }
+
+                    range.SelectedIndex = LedgerRangeOptions.ThisMonth;
+                    Application.DoEvents();
+                    DateTime monthStart = new DateTime(today.Year, today.Month, 1);
+                    DateTime nextMonth = monthStart.AddMonths(1);
+                    AssertTrue(grid.Rows.Count >= 1, "本月筛选不应为空");
+                    for (int index = 0; index < grid.Rows.Count; index++)
+                    {
+                        DateTime collectedAt = ((DisplayLootRow)grid.Rows[index].Tag).CollectedAt;
+                        AssertTrue(collectedAt >= monthStart && collectedAt < nextMonth, "本月筛选包含范围外记录");
+                    }
+                    List<DisplayLootRow> monthRows = controller.GetDisplayRows(monthStart, nextMonth, string.Empty);
+                    AssertEqual(monthRows.Count, grid.Rows.Count, "本月筛选与控制器结果不一致");
+                    AssertEqual(monthRows.Count, dashboard.Ranking.Count, "看板排行数量应等于本月已估价物品种类");
+
+                    tabs.SelectedIndex = 0;
+                    Application.DoEvents();
+                    AssertTrue(grid.Visible && !dashboard.Visible, "切回明细后表格未恢复");
+                    AssertEqual("导出当前明细", export.Text, "切回明细后导出按钮文字错误");
+
+                    host.ClientSize = new Size(640, 480);
+                    host.PerformLayout();
+                    Application.DoEvents();
+                    tabs.SelectedIndex = 1;
+                    Application.DoEvents();
+                    AssertTrue(dashboard.Visible && dashboard.Width > 0 && dashboard.Height > 0, "窄窗口下看板未正常布局");
                 }
             }
         }

@@ -312,6 +312,19 @@ namespace ACT.SubmarineLedger
             RaiseStatus("CSV 已导出：" + path);
         }
 
+        public void ExportReportCsv(string path, IEnumerable<DisplayLootRow> rows, string rangeLabel)
+        {
+            List<DisplayLootRow> materialized = rows == null
+                ? new List<DisplayLootRow>()
+                : new List<DisplayLootRow>(rows);
+            LedgerSummary summary = Summarize(materialized);
+            List<ItemRevenueRank> ranking = LedgerAnalytics.BuildItemRanking(materialized, 10);
+            List<DailyRevenuePoint> trend = LedgerAnalytics.BuildCumulativeTrend(materialized, 400);
+            CsvExporter.ExportReport(path, materialized, summary, ranking, trend,
+                string.IsNullOrWhiteSpace(rangeLabel) ? "全部时间" : rangeLabel, DateTime.Now);
+            RaiseStatus("收益报表已导出：" + path);
+        }
+
         public Version CurrentVersion
         {
             get { return Assembly.GetExecutingAssembly().GetName().Version; }

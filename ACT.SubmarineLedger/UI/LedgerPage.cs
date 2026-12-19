@@ -40,10 +40,15 @@ namespace ACT.SubmarineLedger.UI
         private readonly TableLayoutPanel _toolbar;
         private readonly TableLayoutPanel _specificDateRow;
         private readonly TableLayoutPanel _ledgerLayout;
+        private readonly LedgerViewTabs _viewTabs;
+        private readonly LedgerDashboardView _dashboard;
+        private readonly Button _exportButton;
         private readonly int _hostDpi;
         private bool _advancedVisible;
         private bool _settingsCompact;
         private bool _toolbarCompact;
+        private bool _dashboardVisible;
+        private string _currentRangeLabel = "全部时间";
         private readonly TextBox _keywordInput;
         private readonly Label _voyageSummary;
         private readonly Label _lootSummary;
@@ -325,9 +330,9 @@ namespace ACT.SubmarineLedger.UI
             _toolbar = toolbar;
 
             _rangeInput = new ComboBox { Name = "RangeInput", DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "时间范围" };
-            _rangeInput.Items.AddRange(new object[] { "全部时间", "今天", "近 7 天", "近 30 天", "指定日期" });
+            _rangeInput.Items.AddRange(LedgerRangeOptions.Labels);
             ConfigureInput(_rangeInput);
-            _rangeInput.SelectedIndex = 0;
+            _rangeInput.SelectedIndex = LedgerRangeOptions.All;
             _rangeInput.SelectedIndexChanged += delegate { UpdateSpecificDateVisibility(); RefreshGrid(); };
 
             _keywordInput = new TextBox { Name = "KeywordInput", AccessibleName = "按艇名、物品 ID 或物品名称筛选" };
@@ -338,24 +343,27 @@ namespace ACT.SubmarineLedger.UI
             refreshPricesButton.Click += delegate { _controller.QueuePriceRefresh(true); };
             Button manualPriceButton = CreateButton("设置手动单价", "ManualPriceButton", false);
             manualPriceButton.Click += delegate { EditSelectedManualPrice(); };
-            Button exportButton = CreateButton("导出当前明细", "ExportButton", false);
-            exportButton.Margin = new Padding(0, 3, 0, 3);
-            exportButton.Click += ExportCsv;
+            _exportButton = CreateButton("导出当前明细", "ExportButton", false);
+            _exportButton.Margin = new Padding(0, 3, 0, 3);
+            _exportButton.Click += ExportCsv;
 
-            Label gridTitle = CreateLabel("收艇明细", "GridTitle", ContentAlignment.MiddleLeft, false);
-            gridTitle.Font = LedgerFonts.Display(12F);
+            _viewTabs = new LedgerViewTabs();
+            _viewTabs.Name = "ViewTabs";
+            _viewTabs.Dock = DockStyle.Fill;
+            _viewTabs.Margin = new Padding(0, 3, 8, 3);
+            _viewTabs.SelectedIndexChanged += delegate { SetDashboardVisible(_viewTabs.SelectedIndex == 1); };
             Label rangeLabel = CreateLabel("范围", "RangeLabel", ContentAlignment.MiddleLeft, true);
             rangeLabel.Font = LedgerFonts.Body(8.5F, FontStyle.Regular);
             Label keywordLabel = CreateLabel("关键词", "KeywordLabel", ContentAlignment.MiddleLeft, true);
             keywordLabel.Font = LedgerFonts.Body(8.5F, FontStyle.Regular);
-            toolbar.Controls.Add(gridTitle, 0, 0);
+            toolbar.Controls.Add(_viewTabs, 0, 0);
             toolbar.Controls.Add(rangeLabel, 1, 0);
             toolbar.Controls.Add(_rangeInput, 2, 0);
             toolbar.Controls.Add(keywordLabel, 3, 0);
             toolbar.Controls.Add(_keywordInput, 4, 0);
             toolbar.Controls.Add(refreshPricesButton, 5, 0);
             toolbar.Controls.Add(manualPriceButton, 6, 0);
-            toolbar.Controls.Add(exportButton, 7, 0);
+            toolbar.Controls.Add(_exportButton, 7, 0);
 
             _specificDateRow = new TableLayoutPanel();
             _specificDateRow.Name = "SpecificDateRow";
@@ -376,7 +384,7 @@ namespace ACT.SubmarineLedger.UI
             _specificDateInput.Margin = new Padding(0, 1, 8, 3);
             _specificDateInput.ValueChanged += delegate
             {
-                if (_rangeInput.SelectedIndex == 4)
+                if (_rangeInput.SelectedIndex == LedgerRangeOptions.SpecificDate)
                     RefreshGrid();
             };
             _specificDateRow.Controls.Add(_specificDateInput, 1, 0);
@@ -516,6 +524,13 @@ namespace ACT.SubmarineLedger.UI
             updateButton.Click += CheckForUpdates;
             statusStrip.Items.Add(updateButton);
 
+            LedgerDashboardView dashboard = new LedgerDashboardView(_hostDpi);
+            dashboard.Name = "DashboardView";
+            dashboard.Dock = DockStyle.Fill;
+            dashboard.Margin = Padding.Empty;
+            dashboard.Visible = false;
+            _dashboard = dashboard;
+
             Panel ledgerCard = CreateCard("LedgerCard", new Padding(12),
                 LedgerCardVariant.Panel, LedgerUiTheme.Surface, 18);
             ledgerCard.Margin = new Padding(0, 0, 0, 8);
@@ -533,6 +548,7 @@ namespace ACT.SubmarineLedger.UI
             ledgerLayout.Controls.Add(toolbar, 0, 0);
             ledgerLayout.Controls.Add(summaryCard, 0, 1);
             ledgerLayout.Controls.Add(_grid, 0, 2);
+            ledgerLayout.Controls.Add(_dashboard, 0, 2);
             ledgerCard.Controls.Add(ledgerLayout);
 
             root.Controls.Add(headerCard, 0, 0);
@@ -679,19 +695,19 @@ namespace ACT.SubmarineLedger.UI
 
         private void UpdateSpecificDateVisibility()
         {
-            bool showSpecificDate = _rangeInput.SelectedIndex == 4;
+            bool showSpecificDate = _rangeInput.SelectedIndex == LedgerRangeOptions.SpecificDate;
             _toolbar.SuspendLayout();
             _specificDateRow.SuspendLayout();
             if (_toolbarCompact)
             {
-                SetColumnWidth(_toolbar, 0, 74);
-                SetColumnWidth(_toolbar, 1, 36);
+                SetColumnWidth(_toolbar, 0, 70);
+                SetColumnWidth(_toolbar, 1, 32);
                 SetColumnWidth(_toolbar, 2, 104);
                 SetColumnWidth(_toolbar, 3, 0);
                 SetColumnWidth(_toolbar, 5, 75);
-                SetColumnWidth(_toolbar, 6, 99);
+                SetColumnWidth(_toolbar, 6, 107);
                 SetColumnWidth(_toolbar, 7, 96);
-                MoveNamedControl(_toolbar, "GridTitle", 0, 0, 1);
+                MoveNamedControl(_toolbar, "ViewTabs", 0, 0, 1);
                 MoveNamedControl(_toolbar, "RangeLabel", 1, 0, 1);
                 MoveNamedControl(_toolbar, "RangeInput", 2, 0, 1);
                 MoveNamedControl(_toolbar, "KeywordLabel", 0, 1, 1);
@@ -708,14 +724,14 @@ namespace ACT.SubmarineLedger.UI
             }
             else
             {
-                SetColumnWidth(_toolbar, 0, 100);
+                SetColumnWidth(_toolbar, 0, 110);
                 SetColumnWidth(_toolbar, 1, 42);
                 SetColumnWidth(_toolbar, 2, 104);
                 SetColumnWidth(_toolbar, 3, 58);
                 SetColumnWidth(_toolbar, 5, 104);
                 SetColumnWidth(_toolbar, 6, 124);
                 SetColumnWidth(_toolbar, 7, 124);
-                MoveNamedControl(_toolbar, "GridTitle", 0, 0, 1);
+                MoveNamedControl(_toolbar, "ViewTabs", 0, 0, 1);
                 MoveNamedControl(_toolbar, "RangeLabel", 1, 0, 1);
                 MoveNamedControl(_toolbar, "RangeInput", 2, 0, 1);
                 MoveNamedControl(_toolbar, "KeywordLabel", 3, 0, 1);
@@ -757,29 +773,12 @@ namespace ACT.SubmarineLedger.UI
             if (_rangeInput.SelectedIndex < 0 || IsDisposed)
                 return;
 
-            DateTime? from = null;
-            DateTime? to = null;
-            if (_rangeInput.SelectedIndex == 1)
-            {
-                from = DateTime.Today;
-                to = DateTime.Today.AddDays(1);
-            }
-            else if (_rangeInput.SelectedIndex == 2)
-            {
-                from = DateTime.Today.AddDays(-6);
-                to = DateTime.Today.AddDays(1);
-            }
-            else if (_rangeInput.SelectedIndex == 3)
-            {
-                from = DateTime.Today.AddDays(-29);
-                to = DateTime.Today.AddDays(1);
-            }
-            else if (_rangeInput.SelectedIndex == 4)
-            {
-                DateTime selectedDate = _specificDateInput.Value.Date;
-                from = selectedDate;
-                to = selectedDate.AddDays(1);
-            }
+            DateTime? from;
+            DateTime? to;
+            string rangeLabel;
+            LedgerRangeOptions.Resolve(_rangeInput.SelectedIndex, DateTime.Today,
+                _specificDateInput.Value.Date, out from, out to, out rangeLabel);
+            _currentRangeLabel = rangeLabel;
 
             _currentRows = _controller.GetDisplayRows(from, to, _keywordInput.Text);
             _grid.SuspendLayout();
@@ -822,6 +821,8 @@ namespace ACT.SubmarineLedger.UI
             SetSummaryMetric(_unpricedSummary, "待估价 " + summary.UnpricedRowCount + " 条",
                 "待估价", summary.UnpricedRowCount + " 条",
                 summary.UnpricedRowCount > 0 ? LedgerUiTheme.DangerText : LedgerUiTheme.Text);
+            if (_dashboard != null)
+                _dashboard.SetData(_currentRows, summary, rangeLabel);
         }
 
         private void AddGridColumns()
@@ -1312,15 +1313,40 @@ namespace ACT.SubmarineLedger.UI
                 _controller.ClearManualPrice(row.ItemId, row.IsHq);
         }
 
+        private void SetDashboardVisible(bool showDashboard)
+        {
+            if (_dashboardVisible == showDashboard || _dashboard == null || _grid == null)
+                return;
+            _dashboardVisible = showDashboard;
+            _dashboard.Visible = showDashboard;
+            _grid.Visible = !showDashboard;
+            if (showDashboard)
+                _dashboard.BringToFront();
+            else
+                _grid.BringToFront();
+            if (_exportButton != null)
+                _exportButton.Text = showDashboard ? "导出收益报表" : "导出当前明细";
+            _ledgerLayout.PerformLayout();
+            if (showDashboard)
+                _dashboard.Refresh();
+        }
+
         private void ExportCsv(object sender, EventArgs e)
         {
+            bool report = _dashboardVisible;
             using (SaveFileDialog dialog = new SaveFileDialog())
             {
                 dialog.Filter = "CSV 文件|*.csv";
-                dialog.FileName = "山末潜水艇收益_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".csv";
+                dialog.FileName = "山末潜水艇收益" + (report ? "报表_" : "_") +
+                    DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".csv";
                 dialog.OverwritePrompt = true;
                 if (dialog.ShowDialog(this) == DialogResult.OK)
-                    _controller.ExportCsv(dialog.FileName, _currentRows);
+                {
+                    if (report)
+                        _controller.ExportReportCsv(dialog.FileName, _currentRows, _currentRangeLabel);
+                    else
+                        _controller.ExportCsv(dialog.FileName, _currentRows);
+                }
             }
         }
 

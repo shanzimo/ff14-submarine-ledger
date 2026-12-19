@@ -58,6 +58,7 @@
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="Services\CsvExporter.cs" />
     <Compile Include="Services\ItemCatalog.cs" />
+    <Compile Include="Services\LedgerAnalytics.cs" />
     <Compile Include="Services\PricingTypes.cs" />
     <Compile Include="Services\UniversalisPriceService.cs" />
     <Compile Include="Services\UpdateService.cs" />
@@ -65,6 +66,7 @@
     <Compile Include="Storage\LedgerStore.cs" />
     <Compile Include="Storage\PriceBook.cs" />
     <Compile Include="Storage\SettingsStore.cs" />
+    <Compile Include="UI\LedgerDashboard.cs" />
     <Compile Include="UI\LedgerPage.cs" />
     <Compile Include="UI\LedgerSkin.cs" />
     <Compile Include="UI\ManualPriceDialog.cs" />

@@ -251,20 +251,23 @@ namespace ACT.SubmarineLedger.Tests
             ItemCatalogData catalog = new ItemCatalogData();
             catalog.Items.Add(new ItemNameRecord { ItemId = 21792, Name = "测试主物品", ShopPrice = 16 });
             catalog.Items.Add(new ItemNameRecord { ItemId = 21793, Name = "测试副物品", ShopPrice = 16 });
+            catalog.Items.Add(new ItemNameRecord { ItemId = 21794, Name = "无回收物品", ShopPrice = 0 });
             WriteJson(catalogPath, catalog);
 
             LedgerController controller = new LedgerController(directory, catalogPath);
             PluginSettings settings = controller.GetSettings();
             settings.AutoPriceEnabled = false;
             controller.SaveSettings(settings);
-            byte[] result = CreateResult(1);
+            byte[] result = CreateResult(2);
             FillSector(result, 0, 12, 21792, 3, 0, 21793, 2, 1);
+            FillSector(result, 1, 13, 21794, 2, 0, 0, 0, 0);
             controller.ProcessNetworkMessage(result);
             controller.SetManualPrice(21792, false, 100);
 
             List<DisplayLootRow> rows = controller.GetDisplayRows(null, null, string.Empty);
             DisplayLootRow nq = rows.Single(delegate(DisplayLootRow row) { return row.ItemId == 21792; });
             DisplayLootRow hq = rows.Single(delegate(DisplayLootRow row) { return row.ItemId == 21793; });
+            DisplayLootRow zero = rows.Single(delegate(DisplayLootRow row) { return row.ItemId == 21794; });
             AssertEqual(16L, nq.ShopUnitPrice.Value, "NQ 商店静态单价错误");
             AssertEqual(48L, nq.ShopTotalPrice.Value, "NQ 商店总价错误");
             AssertEqual(100L, nq.UnitPrice.Value, "商店价格不应覆盖手动单价");
@@ -272,11 +275,14 @@ namespace ACT.SubmarineLedger.Tests
             AssertEqual(16L, hq.ShopUnitPrice.Value, "HQ 应使用同一物品静态商店价");
             AssertEqual(32L, hq.ShopTotalPrice.Value, "HQ 商店总价错误");
             AssertTrue(!hq.UnitPrice.HasValue && !hq.TotalPrice.HasValue, "商店价格不应伪造市场价");
+            AssertEqual(0L, zero.ShopUnitPrice.Value, "零商店价物品仍保留目录单价");
+            AssertTrue(!zero.ShopTotalPrice.HasValue, "零商店价不应计为有商店回收价");
 
             LedgerSummary summary = controller.Summarize(rows);
             AssertEqual(80L, summary.TotalShopGil, "商店回收汇总错误");
             AssertEqual(300L, summary.TotalEstimatedGil, "市场估值汇总不应包含商店价格");
-            AssertEqual(1, summary.UnpricedRowCount, "有商店价但无市场价时仍应计为待估价");
+            AssertEqual(2, summary.UnpricedRowCount, "有商店价但无市场价时仍应计为待估价");
+            AssertEqual(1, summary.ShopUnpricedRowCount, "无商店回收价条数统计错误");
         }
 
         private static void TestSummaryOverflow()
@@ -1084,6 +1090,21 @@ namespace ACT.SubmarineLedger.Tests
                     int requiredWidth = TextRenderer.MeasureText(updateItem.Text, updateItem.Font).Width + 8;
                     AssertTrue(requiredWidth <= updateItem.Bounds.Width,
                         "检查更新入口文字空间不足，需要 " + requiredWidth + "，实际 " + updateItem.Bounds.Width);
+
+                    ToolStripItem versionItem = null;
+                    foreach (ToolStripItem item in strip.Items)
+                    {
+                        if (item.Name == "VersionLabel")
+                        {
+                            versionItem = item;
+                            break;
+                        }
+                    }
+                    AssertTrue(versionItem != null && versionItem.Visible, "未找到界面版本号");
+                    AssertEqual("v" + controller.CurrentVersion.Major + "." + controller.CurrentVersion.Minor + "." +
+                        controller.CurrentVersion.Build, versionItem.Text, "界面版本号与程序集版本不一致");
+                    AssertTrue(versionItem.Bounds.Left >= 0 && versionItem.Bounds.Right <= strip.ClientSize.Width,
+                        "版本号超出状态栏");
                 }
             }
         }
@@ -1110,74 +1131,74 @@ namespace ACT.SubmarineLedger.Tests
                 new DisplayLootRow
                 {
                     VoyageId = "v2", CollectedAt = new DateTime(2026, 12, 16, 9, 0, 0),
-                    ItemId = 300, ItemName = "未估价", IsHq = false, Quantity = 4, TotalPrice = null
+                    ItemId = 300, ItemName = "仅回收", IsHq = false, Quantity = 1, TotalPrice = null, ShopTotalPrice = 24
+                },
+                new DisplayLootRow
+                {
+                    VoyageId = "v3", CollectedAt = new DateTime(2026, 12, 16, 9, 0, 0),
+                    ItemId = 400, ItemName = "仅市场", IsHq = false, Quantity = 4, TotalPrice = 999, ShopTotalPrice = null
                 }
             };
 
             List<ItemRevenueRank> ranking = LedgerAnalytics.BuildItemRanking(rows, 0);
-            AssertEqual(2, ranking.Count, "排行应只统计有价格物品并区分 NQ/HQ");
+            AssertEqual(3, ranking.Count, "看板排行应只统计有商店回收价的物品并区分 NQ/HQ");
             AssertEqual((uint)100, ranking[0].ItemId, "排行第一名物品错误");
             AssertEqual(5L, ranking[0].Quantity, "同物品 NQ 数量未合并");
-            AssertEqual(750L, ranking[0].EstimatedGil, "同物品 NQ 市场估值未合并");
             AssertEqual(90L, ranking[0].ShopGil, "同物品 NQ 商店回收未合并");
             AssertEqual(2, ranking[0].RowCount, "排行条目计数错误");
             AssertEqual((uint)200, ranking[1].ItemId, "排行第二名物品错误");
             AssertEqual(30L, ranking[1].ShopGil, "排行第二名商店回收错误");
+            AssertEqual((uint)300, ranking[2].ItemId, "只有商店回收价的物品也应进入排行");
+            AssertEqual(24L, ranking[2].ShopGil, "仅商店回收物品金额错误");
             AssertEqual(1, LedgerAnalytics.BuildItemRanking(rows, 1).Count, "排行 TopN 截断失败");
 
             List<DailyRevenuePoint> trend = LedgerAnalytics.BuildCumulativeTrend(rows, 30);
             AssertEqual(3, trend.Count, "趋势应按自然日补齐空档");
             AssertEqual(new DateTime(2026, 12, 14), trend[0].Date, "趋势首日错误");
-            AssertEqual(800L, trend[0].CumulativeGil, "趋势首日市场累计错误");
-            AssertEqual(70L, trend[0].CumulativeShopGil, "趋势首日商店回收累计错误");
+            AssertEqual(70L, trend[0].DayGil, "趋势首日当日商店回收错误");
+            AssertEqual(70L, trend[0].CumulativeGil, "趋势首日商店回收累计错误");
             AssertEqual(new DateTime(2026, 12, 15), trend[1].Date, "趋势中间日应补齐");
-            AssertEqual(0L, trend[1].DayGil, "趋势空档日当日市场估值应为零");
-            AssertEqual(0L, trend[1].DayShopGil, "趋势空档日当日商店回收应为零");
-            AssertEqual(800L, trend[1].CumulativeGil, "趋势空档日市场累计应持平");
-            AssertEqual(70L, trend[1].CumulativeShopGil, "趋势空档日商店回收累计应持平");
-            AssertEqual(1250L, trend[2].CumulativeGil, "趋势末日市场累计错误");
-            AssertEqual(120L, trend[2].CumulativeShopGil, "趋势末日商店回收累计错误");
+            AssertEqual(0L, trend[1].DayGil, "趋势空档日当日回收应为零");
+            AssertEqual(70L, trend[1].CumulativeGil, "趋势空档日商店回收累计应持平");
+            AssertEqual(74L, trend[2].DayGil, "趋势末日当日商店回收错误");
+            AssertEqual(144L, trend[2].CumulativeGil, "趋势末日商店回收累计错误");
 
             List<DailyRevenuePoint> coarse = LedgerAnalytics.BuildCumulativeTrend(rows, 2);
             AssertTrue(coarse.Count <= 2, "趋势合并后点数不应超过上限");
-            AssertEqual(1250L, coarse[coarse.Count - 1].CumulativeGil, "合并后市场累计总额应保持一致");
-            AssertEqual(120L, coarse[coarse.Count - 1].CumulativeShopGil, "合并后商店回收累计总额应保持一致");
+            AssertEqual(144L, coarse[coarse.Count - 1].CumulativeGil, "合并后商店回收累计总额应保持一致");
             AssertEqual(0, LedgerAnalytics.BuildCumulativeTrend(new List<DisplayLootRow>(), 10).Count,
                 "无数据时趋势应为空");
+            List<DisplayLootRow> marketOnlyRows = new List<DisplayLootRow>
+            {
+                new DisplayLootRow
+                {
+                    ItemId = 400, ItemName = "仅市场", Quantity = 4,
+                    CollectedAt = new DateTime(2026, 12, 16), TotalPrice = 999, ShopTotalPrice = null
+                }
+            };
+            AssertEqual(0, LedgerAnalytics.BuildCumulativeTrend(marketOnlyRows, 10).Count,
+                "只有市场价时商店回收趋势应为空");
+            AssertEqual(0, LedgerAnalytics.BuildItemRanking(marketOnlyRows, 5).Count,
+                "只有市场价的物品不应进入商店回收排行");
             AssertEqual(0, LedgerAnalytics.BuildItemRanking(null, 5).Count, "空输入排行应为空");
 
             List<DisplayLootRow> overflowRows = new List<DisplayLootRow>
             {
-                new DisplayLootRow { ItemId = 1, ItemName = "大额", Quantity = 1, TotalPrice = long.MaxValue },
-                new DisplayLootRow { ItemId = 1, ItemName = "大额", Quantity = 1, TotalPrice = 1 }
-            };
-            AssertEqual(long.MaxValue, LedgerAnalytics.BuildItemRanking(overflowRows, 5)[0].EstimatedGil,
-                "排行市场金额溢出应封顶");
-            AssertEqual(long.MaxValue, LedgerAnalytics.BuildCumulativeTrend(overflowRows, 5)[0].CumulativeGil,
-                "趋势市场金额溢出应封顶");
-
-            // 仅有商店回收价、无市场价的条目也要进入排行与趋势，并走独立溢出保护
-            List<DisplayLootRow> shopOnlyRows = new List<DisplayLootRow>
-            {
                 new DisplayLootRow
                 {
-                    ItemId = 400, ItemName = "回收物", Quantity = 2,
-                    CollectedAt = new DateTime(2026, 12, 18), TotalPrice = null, ShopTotalPrice = 24
+                    ItemId = 1, ItemName = "大额", Quantity = 1,
+                    CollectedAt = new DateTime(2026, 12, 18), ShopTotalPrice = long.MaxValue
                 },
                 new DisplayLootRow
                 {
-                    ItemId = 400, ItemName = "回收物", Quantity = 1,
-                    CollectedAt = new DateTime(2026, 12, 18), TotalPrice = null, ShopTotalPrice = long.MaxValue
+                    ItemId = 1, ItemName = "大额", Quantity = 1,
+                    CollectedAt = new DateTime(2026, 12, 18), ShopTotalPrice = 1
                 }
             };
-            List<ItemRevenueRank> shopRanking = LedgerAnalytics.BuildItemRanking(shopOnlyRows, 5);
-            AssertEqual(1, shopRanking.Count, "仅有商店回收的条目应进入排行");
-            AssertEqual(0L, shopRanking[0].EstimatedGil, "仅有商店回收条目的市场估值应为零");
-            AssertEqual(long.MaxValue, shopRanking[0].ShopGil, "排行商店回收金额溢出应封顶");
-            List<DailyRevenuePoint> shopTrend = LedgerAnalytics.BuildCumulativeTrend(shopOnlyRows, 5);
-            AssertEqual(1, shopTrend.Count, "仅有商店回收的条目应生成趋势点");
-            AssertEqual(0L, shopTrend[0].CumulativeGil, "仅有商店回收时市场累计应为零");
-            AssertEqual(long.MaxValue, shopTrend[0].CumulativeShopGil, "趋势商店回收金额溢出应封顶");
+            AssertEqual(long.MaxValue, LedgerAnalytics.BuildItemRanking(overflowRows, 5)[0].ShopGil,
+                "排行商店回收金额溢出应封顶");
+            AssertEqual(long.MaxValue, LedgerAnalytics.BuildCumulativeTrend(overflowRows, 5)[0].CumulativeGil,
+                "趋势商店回收金额溢出应封顶");
         }
 
         private static void TestRangeResolutionAndFilter()
@@ -1269,18 +1290,17 @@ namespace ACT.SubmarineLedger.Tests
             AssertContains(csv, "【收成总览】", "收益报表缺少总览段");
             AssertContains(csv, "收艇次数,3", "收益报表收艇次数错误");
             AssertContains(csv, "物品明细条数,3", "收益报表明细条数错误");
-            AssertContains(csv, "市场估值(Gil),500", "收益报表市场估值错误");
             AssertContains(csv, "商店回收(Gil),48", "收益报表商店回收错误");
-            AssertContains(csv, "待估价条数,1", "收益报表待估价条数错误");
-            AssertContains(csv, "【物品收益排行】", "收益报表缺少排行段");
-            AssertContains(csv, "市场估值(Gil)", "收益报表排行缺少市场估值列");
-            AssertContains(csv, "商店回收(Gil)", "收益报表排行缺少商店回收列");
-            AssertContains(csv, "1,21792,\"草莓,\"\"蛋糕\"\"\",NQ,3,300,60.0%,48,100.0%", "收益报表排行内容或转义错误");
-            AssertContains(csv, "2,21793,奶油,HQ,1,200,40.0%,0,0.0%", "收益报表第二行排行错误");
-            AssertContains(csv, "【每日收益趋势】", "收益报表缺少趋势段");
-            AssertContains(csv, "当日商店回收(Gil)", "收益报表趋势缺少商店回收列");
-            AssertContains(csv, "2026-12-16,300,300,48,48", "收益报表趋势首日错误");
-            AssertContains(csv, "2026-12-17,200,500,0,48", "收益报表趋势次日错误");
+            AssertContains(csv, "无商店回收价条数,2", "收益报表无商店回收价条数错误");
+            AssertTrue(!csv.Contains("市场估值(Gil)"), "收益报表不应再输出市场估值列");
+            AssertContains(csv, "【物品回收排行】", "收益报表缺少排行段");
+            AssertContains(csv, "排名,物品ID,物品名称,品质,数量,商店回收(Gil),回收占比", "收益报表排行表头错误");
+            AssertContains(csv, "1,21792,\"草莓,\"\"蛋糕\"\"\",NQ,3,48,100.0%", "收益报表排行内容或转义错误");
+            AssertTrue(!csv.Contains("21793,奶油,HQ") && !csv.Contains("21794,待估价物品,NQ"), "无商店回收价物品不应进入排行");
+            AssertContains(csv, "【每日商店回收趋势】", "收益报表缺少趋势段");
+            AssertContains(csv, "日期,当日商店回收(Gil),累计商店回收(Gil)", "收益报表趋势表头错误");
+            AssertContains(csv, "2026-12-16,48,48", "收益报表趋势首日错误");
+            AssertTrue(!csv.Contains("2026-12-17,0"), "无商店回收价的日期不应生成趋势行");
             AssertContains(csv, "【收艇明细】", "收益报表缺少明细段");
             AssertContains(csv, "\"手动,测试\"", "收益报表明细未转义价格来源");
             AssertContains(csv, "待估价物品", "收益报表明细缺少未估价条目");
@@ -1307,7 +1327,6 @@ namespace ACT.SubmarineLedger.Tests
             controller.SaveSettings(settings);
             controller.SetManualPrice(21792, false, 100);
             controller.SetManualPrice(21793, false, 200);
-            controller.SetManualPrice(21794, false, 50);
 
             using (Form host = new Form())
             {
@@ -1341,14 +1360,28 @@ namespace ACT.SubmarineLedger.Tests
                     Application.DoEvents();
                     AssertTrue(!grid.Visible && dashboard.Visible, "切换到看板后未显示收益看板");
                     AssertEqual("导出收益报表", export.Text, "看板视图导出按钮文字错误");
-                    AssertEqual(3, dashboard.Ranking.Count, "看板排行未包含全部已估价物品");
+                    Label gilSummary = FindControl<Label>(page, "GilSummary");
+                    Label shopSummary = FindControl<Label>(page, "ShopSummary");
+                    Label unpricedSummary = FindControl<Label>(page, "UnpricedSummary");
+                    AssertTrue(gilSummary != null && gilSummary.Width <= 1, "看板视图不应显示市场估值汇总");
+                    AssertTrue(shopSummary != null && shopSummary.Visible && shopSummary.Width > 50,
+                        "看板视图应保留商店回收汇总");
+                    AssertTrue(unpricedSummary != null && unpricedSummary.Text.IndexOf("无回收价", StringComparison.Ordinal) >= 0,
+                        "看板视图汇总条未切换为无回收价条数");
+                    AssertEqual(3, dashboard.Ranking.Count, "看板排行未包含全部有商店回收价的物品");
                     AssertTrue(dashboard.Trend.Count >= 1, "看板趋势为空");
-                    AssertEqual(650L, dashboard.Trend[dashboard.Trend.Count - 1].CumulativeGil, "看板趋势市场估值累计错误");
-                    AssertEqual(65L, dashboard.Trend[dashboard.Trend.Count - 1].CumulativeShopGil, "看板趋势商店回收累计错误");
+                    AssertEqual(65L, dashboard.Trend[dashboard.Trend.Count - 1].CumulativeGil,
+                        "看板趋势商店回收累计错误");
                     long rankingShopTotal = 0;
+                    bool hasShopOnlyItem = false;
                     for (int index = 0; index < dashboard.Ranking.Count; index++)
+                    {
                         rankingShopTotal += dashboard.Ranking[index].ShopGil;
+                        if (dashboard.Ranking[index].ItemId == 21794 && dashboard.Ranking[index].ShopGil == 25)
+                            hasShopOnlyItem = true;
+                    }
                     AssertEqual(65L, rankingShopTotal, "看板排行商店回收合计错误");
+                    AssertTrue(hasShopOnlyItem, "只有商店回收价的物品未显示在看板排行");
 
                     range.SelectedIndex = LedgerRangeOptions.Today;
                     Application.DoEvents();
@@ -1356,8 +1389,8 @@ namespace ACT.SubmarineLedger.Tests
                     AssertEqual((uint)21792, ((DisplayLootRow)grid.Rows[0].Tag).ItemId, "今天筛选记录错误");
                     AssertTrue(dashboard.Ranking.Count == 1 && dashboard.Ranking[0].ItemId == 21792,
                         "看板排行未跟随今天筛选更新");
-                    AssertEqual(200L, dashboard.Trend[dashboard.Trend.Count - 1].CumulativeGil, "看板趋势市场未跟随筛选更新");
-                    AssertEqual(20L, dashboard.Trend[dashboard.Trend.Count - 1].CumulativeShopGil, "看板趋势商店回收未跟随筛选更新");
+                    AssertEqual(20L, dashboard.Trend[dashboard.Trend.Count - 1].CumulativeGil,
+                        "看板趋势未跟随筛选更新");
                     AssertEqual(20L, dashboard.Ranking[0].ShopGil, "看板排行商店回收未跟随筛选更新");
 
                     DateTime? weekFrom;
@@ -1390,13 +1423,16 @@ namespace ACT.SubmarineLedger.Tests
                     long expectedMonthShop = 0;
                     for (int index = 0; index < monthRows.Count; index++)
                         expectedMonthShop += monthRows[index].ShopTotalPrice ?? 0L;
-                    AssertEqual(expectedMonthShop, dashboard.Trend[dashboard.Trend.Count - 1].CumulativeShopGil,
+                    AssertEqual(expectedMonthShop, dashboard.Trend[dashboard.Trend.Count - 1].CumulativeGil,
                         "本月看板趋势商店回收累计错误");
 
                     tabs.SelectedIndex = 0;
                     Application.DoEvents();
                     AssertTrue(grid.Visible && !dashboard.Visible, "切回明细后表格未恢复");
                     AssertEqual("导出当前明细", export.Text, "切回明细后导出按钮文字错误");
+                    AssertTrue(gilSummary.Width > 50, "切回明细后市场估值汇总未恢复");
+                    AssertTrue(unpricedSummary.Text.IndexOf("待估价", StringComparison.Ordinal) >= 0,
+                        "切回明细后汇总条未恢复待估价");
 
                     host.ClientSize = new Size(640, 480);
                     host.PerformLayout();

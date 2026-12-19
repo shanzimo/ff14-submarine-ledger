@@ -46,7 +46,7 @@ namespace ACT.SubmarineLedger.Services
         }
 
         /// <summary>
-        /// 导出收益报表：同一份 CSV 内依次包含收成总览、物品收益排行、每日收益趋势与收艇明细，
+        /// 导出收益报表（按商店回收价统计）：同一份 CSV 内依次包含收成总览、物品回收排行、每日商店回收趋势与收艇明细，
         /// 方便用 Excel 对账或直接转发给部队成员。
         /// </summary>
         public static void ExportReport(string path, IEnumerable<DisplayLootRow> rows, LedgerSummary summary,
@@ -67,34 +67,25 @@ namespace ACT.SubmarineLedger.Services
             AppendLine(builder, "山末的潜水艇收益计算器 · 收益报表");
             AppendLine(builder, "导出时间", exportedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
             AppendLine(builder, "统计范围", rangeLabel ?? string.Empty);
-            AppendLine(builder, "数据说明", "市场估值为已估价条目的市场价合计；商店回收为本地静态商店价合计；两类金额分别统计，排行按市场估值降序。");
+            AppendLine(builder, "数据说明", "统计口径为本地静态商店回收价（Item.PriceLow）合计；无商店回收价的条目不计入排行与趋势，仍列于明细。");
             builder.AppendLine();
 
             AppendLine(builder, "【收成总览】");
             AppendLine(builder, "指标", "数值");
             AppendLine(builder, "收艇次数", summary.VoyageCount.ToString(CultureInfo.InvariantCulture));
             AppendLine(builder, "物品明细条数", summary.LootRowCount.ToString(CultureInfo.InvariantCulture));
-            AppendLine(builder, "市场估值(Gil)", summary.HasOverflow
-                ? "金额超出显示范围"
-                : summary.TotalEstimatedGil.ToString(CultureInfo.InvariantCulture));
             AppendLine(builder, "商店回收(Gil)", summary.HasShopOverflow
                 ? "金额超出显示范围"
                 : summary.TotalShopGil.ToString(CultureInfo.InvariantCulture));
-            AppendLine(builder, "待估价条数", summary.UnpricedRowCount.ToString(CultureInfo.InvariantCulture));
+            AppendLine(builder, "无商店回收价条数", summary.ShopUnpricedRowCount.ToString(CultureInfo.InvariantCulture));
             builder.AppendLine();
 
-            AppendLine(builder, "【物品收益排行】");
-            AppendLine(builder, "排名", "物品ID", "物品名称", "品质", "数量",
-                "市场估值(Gil)", "市场占比", "商店回收(Gil)", "回收占比");
-            long marketTotalForShare = summary.HasOverflow ? 0 : summary.TotalEstimatedGil;
+            AppendLine(builder, "【物品回收排行】");
+            AppendLine(builder, "排名", "物品ID", "物品名称", "品质", "数量", "商店回收(Gil)", "回收占比");
             long shopTotalForShare = summary.HasShopOverflow ? 0 : summary.TotalShopGil;
             for (int index = 0; index < rankList.Count; index++)
             {
                 ItemRevenueRank rank = rankList[index];
-                string share = "0.0%";
-                if (marketTotalForShare > 0)
-                    share = ((double)rank.EstimatedGil * 100D / marketTotalForShare)
-                        .ToString("0.0", CultureInfo.InvariantCulture) + "%";
                 string shopShare = "0.0%";
                 if (shopTotalForShare > 0)
                     shopShare = ((double)rank.ShopGil * 100D / shopTotalForShare)
@@ -105,23 +96,19 @@ namespace ACT.SubmarineLedger.Services
                     rank.ItemName,
                     rank.IsHq ? "HQ" : "NQ",
                     rank.Quantity.ToString(CultureInfo.InvariantCulture),
-                    rank.EstimatedGil.ToString(CultureInfo.InvariantCulture),
-                    share,
                     rank.ShopGil.ToString(CultureInfo.InvariantCulture),
                     shopShare);
             }
             builder.AppendLine();
 
-            AppendLine(builder, "【每日收益趋势】");
-            AppendLine(builder, "日期", "当日市场估值(Gil)", "累计市场估值(Gil)", "当日商店回收(Gil)", "累计商店回收(Gil)");
+            AppendLine(builder, "【每日商店回收趋势】");
+            AppendLine(builder, "日期", "当日商店回收(Gil)", "累计商店回收(Gil)");
             foreach (DailyRevenuePoint point in trendList)
             {
                 AppendLine(builder,
                     point.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                     point.DayGil.ToString(CultureInfo.InvariantCulture),
-                    point.CumulativeGil.ToString(CultureInfo.InvariantCulture),
-                    point.DayShopGil.ToString(CultureInfo.InvariantCulture),
-                    point.CumulativeShopGil.ToString(CultureInfo.InvariantCulture));
+                    point.CumulativeGil.ToString(CultureInfo.InvariantCulture));
             }
             builder.AppendLine();
 

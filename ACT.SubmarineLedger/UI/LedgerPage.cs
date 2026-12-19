@@ -59,6 +59,7 @@ namespace ACT.SubmarineLedger.UI
         private readonly ToolStripStatusLabel _statusLabel;
         private bool _updateInProgress;
         private List<DisplayLootRow> _currentRows = new List<DisplayLootRow>();
+        private LedgerSummary _currentSummary = new LedgerSummary();
 
         [DllImport("user32.dll")]
         private static extern uint GetDpiForWindow(IntPtr windowHandle);
@@ -517,6 +518,15 @@ namespace ACT.SubmarineLedger.UI
             _statusLabel = statusLabel;
             statusStrip.Items.Add(_statusLabel);
 
+            ToolStripStatusLabel versionLabel = new ToolStripStatusLabel("v" + FormatVersion(_controller.CurrentVersion));
+            versionLabel.Name = "VersionLabel";
+            versionLabel.AccessibleName = "当前插件版本";
+            versionLabel.ToolTipText = "当前插件版本";
+            versionLabel.ForeColor = LedgerUiTheme.AccentStrong;
+            versionLabel.Font = LedgerFonts.Body(8.5F, FontStyle.Bold);
+            versionLabel.Margin = new Padding(6, 0, 2, 3);
+            statusStrip.Items.Add(versionLabel);
+
             LedgerUpdateButton updateButton = new LedgerUpdateButton("检查更新");
             updateButton.Name = "CheckUpdateButton";
             updateButton.AccessibleName = "从 GitHub 检查并更新插件到最新版本";
@@ -648,16 +658,7 @@ namespace ACT.SubmarineLedger.UI
 
             SetColumnWidth(_advancedPrimary, 6, settingsCompact ? 0 : 200);
             _shopPriceHint.Visible = !settingsCompact;
-
-            float[] compactSummaryWidths = new float[] { 18F, 18F, 24F, 20F, 20F };
-            float[] normalSummaryWidths = new float[] { 17F, 16F, 27F, 22F, 18F };
-            for (int index = 0; index < 5; index++)
-            {
-                _summaryLayout.ColumnStyles[index].SizeType = SizeType.Percent;
-                _summaryLayout.ColumnStyles[index].Width = _toolbarCompact
-                    ? compactSummaryWidths[index]
-                    : normalSummaryWidths[index];
-            }
+            UpdateSummaryColumns();
         }
 
         private void SetColumnWidth(TableLayoutPanel layout, int index, int logicalWidth)
@@ -806,6 +807,7 @@ namespace ACT.SubmarineLedger.UI
             CenterEmptyState();
 
             LedgerSummary summary = _controller.Summarize(_currentRows);
+            _currentSummary = summary;
             SetSummaryMetric(_voyageSummary, "收艇 " + summary.VoyageCount + " 次",
                 "收艇次数", summary.VoyageCount + " 次", LedgerUiTheme.Text);
             SetSummaryMetric(_lootSummary, "物品明细 " + summary.LootRowCount + " 条",
@@ -818,11 +820,50 @@ namespace ACT.SubmarineLedger.UI
                 summary.HasShopOverflow ? "商店回收 金额超出显示范围" : "商店回收 " + summary.TotalShopGil.ToString("N0") + " Gil",
                 "商店回收", summary.HasShopOverflow ? "金额超出显示范围" : summary.TotalShopGil.ToString("N0") + " Gil",
                 LedgerUiTheme.AccentStrong);
-            SetSummaryMetric(_unpricedSummary, "待估价 " + summary.UnpricedRowCount + " 条",
-                "待估价", summary.UnpricedRowCount + " 条",
-                summary.UnpricedRowCount > 0 ? LedgerUiTheme.DangerText : LedgerUiTheme.Text);
+            ApplySummaryForView();
             if (_dashboard != null)
                 _dashboard.SetData(_currentRows, summary, rangeLabel);
+        }
+
+        private void ApplySummaryForView()
+        {
+            LedgerSummary summary = _currentSummary ?? new LedgerSummary();
+            // 看板视图通过把市场估值所在列压到 0 宽来隐藏，保持 Visible 以免表格布局自动重排后面的汇总项
+            _gilSummary.Visible = true;
+            if (_unpricedSummary != null)
+            {
+                if (_dashboardVisible)
+                {
+                    SetSummaryMetric(_unpricedSummary, "无回收价 " + summary.ShopUnpricedRowCount + " 条",
+                        "无回收价", summary.ShopUnpricedRowCount + " 条",
+                        summary.ShopUnpricedRowCount > 0 ? LedgerUiTheme.DangerText : LedgerUiTheme.Text);
+                }
+                else
+                {
+                    SetSummaryMetric(_unpricedSummary, "待估价 " + summary.UnpricedRowCount + " 条",
+                        "待估价", summary.UnpricedRowCount + " 条",
+                        summary.UnpricedRowCount > 0 ? LedgerUiTheme.DangerText : LedgerUiTheme.Text);
+                }
+            }
+            UpdateSummaryColumns();
+        }
+
+        private void UpdateSummaryColumns()
+        {
+            if (_summaryLayout == null)
+                return;
+            float[] compact = _dashboardVisible
+                ? new float[] { 22F, 22F, 0F, 34F, 22F }
+                : new float[] { 18F, 18F, 24F, 20F, 20F };
+            float[] normal = _dashboardVisible
+                ? new float[] { 22F, 22F, 0F, 36F, 20F }
+                : new float[] { 17F, 16F, 27F, 22F, 18F };
+            for (int index = 0; index < 5; index++)
+            {
+                _summaryLayout.ColumnStyles[index].SizeType = SizeType.Percent;
+                _summaryLayout.ColumnStyles[index].Width = _toolbarCompact ? compact[index] : normal[index];
+            }
+            _summaryLayout.PerformLayout();
         }
 
         private void AddGridColumns()
@@ -1326,6 +1367,7 @@ namespace ACT.SubmarineLedger.UI
                 _grid.BringToFront();
             if (_exportButton != null)
                 _exportButton.Text = showDashboard ? "导出收益报表" : "导出当前明细";
+            ApplySummaryForView();
             _ledgerLayout.PerformLayout();
             if (showDashboard)
                 _dashboard.Refresh();

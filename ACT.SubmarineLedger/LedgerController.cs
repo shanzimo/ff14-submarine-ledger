@@ -21,6 +21,7 @@ namespace ACT.SubmarineLedger
         public long TotalEstimatedGil { get; set; }
         public long TotalShopGil { get; set; }
         public int UnpricedRowCount { get; set; }
+        public int ShopUnpricedRowCount { get; set; }
         public bool HasOverflow { get; set; }
         public bool HasShopOverflow { get; set; }
     }
@@ -134,7 +135,7 @@ namespace ACT.SubmarineLedger
                         };
 
                         row.ShopUnitPrice = _itemCatalog.GetShopPrice(loot.ItemId);
-                        if (row.ShopUnitPrice.HasValue)
+                        if (row.ShopUnitPrice.HasValue && row.ShopUnitPrice.Value > 0)
                         {
                             try
                             {
@@ -202,17 +203,24 @@ namespace ACT.SubmarineLedger
                     summary.UnpricedRowCount++;
                 }
 
-                if (row.ShopTotalPrice.HasValue && !summary.HasShopOverflow)
+                if (row.ShopTotalPrice.HasValue)
                 {
-                    try
+                    if (!summary.HasShopOverflow)
                     {
-                        summary.TotalShopGil = checked(summary.TotalShopGil + row.ShopTotalPrice.Value);
+                        try
+                        {
+                            summary.TotalShopGil = checked(summary.TotalShopGil + row.ShopTotalPrice.Value);
+                        }
+                        catch (OverflowException)
+                        {
+                            summary.TotalShopGil = long.MaxValue;
+                            summary.HasShopOverflow = true;
+                        }
                     }
-                    catch (OverflowException)
-                    {
-                        summary.TotalShopGil = long.MaxValue;
-                        summary.HasShopOverflow = true;
-                    }
+                }
+                else
+                {
+                    summary.ShopUnpricedRowCount++;
                 }
             }
             summary.VoyageCount = voyageIds.Count;

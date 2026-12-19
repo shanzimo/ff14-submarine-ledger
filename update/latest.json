@@ -1,7 +1,7 @@
 {
-  "version": "1.6.2",
-  "package": "release/ACT.SubmarineLedger.Plugin.v1.6.2.zip",
-  "sha256": "b8a2e9073f6084ac2249536e5f40eae91bdbb9136365a23de19bb99e29c57454",
-  "notes": "v1.6.2：修复点击检查更新后无法下载更新包的问题。更新清单与安装包改为依次尝试 7 个更新源（raw.githubusercontent.com、gcore/testingcf/cdn/fastly jsDelivr、gh-proxy、ghproxy），下载不自动跟随 301 跳转，逐源校验 SHA-256 后才会采用；全部失败时弹窗列出各源失败原因并提示手动下载。注意：旧版本内置的更新器仍是旧逻辑，需手动安装一次 v1.6.2。",
+  "version": "1.7.0",
+  "package": "release/ACT.SubmarineLedger.Plugin.v1.7.0.zip",
+  "sha256": "0cb4c4855816ca3eaf8921e48dbf374a1cde28c8e86054bdeaf44d74ea29fed5",
+  "notes": "v1.7.0：收益看板改为只统计商店回收价——物品回收排行与累计商店回收趋势均按商店回收价统计，只有商店回收价、没有市场价的物品也会显示；看板视图汇总条切换为收艇次数/物品明细/商店回收/无回收价，明细视图保持不变；状态栏显示当前版本号。",
   "publishedAt": "2026-12-19"
 }

@@ -67,7 +67,7 @@ namespace ACT.SubmarineLedger.Services
             AppendLine(builder, "山末的潜水艇收益计算器 · 收益报表");
             AppendLine(builder, "导出时间", exportedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
             AppendLine(builder, "统计范围", rangeLabel ?? string.Empty);
-            AppendLine(builder, "数据说明", "市场估值为已估价条目的市场价合计；商店回收为本地静态价合计；未估价条目不计入估值与排行。");
+            AppendLine(builder, "数据说明", "市场估值为已估价条目的市场价合计；商店回收为本地静态商店价合计；两类金额分别统计，排行按市场估值降序。");
             builder.AppendLine();
 
             AppendLine(builder, "【收成总览】");
@@ -84,14 +84,21 @@ namespace ACT.SubmarineLedger.Services
             builder.AppendLine();
 
             AppendLine(builder, "【物品收益排行】");
-            AppendLine(builder, "排名", "物品ID", "物品名称", "品质", "数量", "市场估值(Gil)", "估值占比");
-            long totalForShare = summary.HasOverflow ? 0 : summary.TotalEstimatedGil;
+            AppendLine(builder, "排名", "物品ID", "物品名称", "品质", "数量",
+                "市场估值(Gil)", "市场占比", "商店回收(Gil)", "回收占比");
+            long marketTotalForShare = summary.HasOverflow ? 0 : summary.TotalEstimatedGil;
+            long shopTotalForShare = summary.HasShopOverflow ? 0 : summary.TotalShopGil;
             for (int index = 0; index < rankList.Count; index++)
             {
                 ItemRevenueRank rank = rankList[index];
                 string share = "0.0%";
-                if (totalForShare > 0)
-                    share = ((double)rank.EstimatedGil * 100D / totalForShare).ToString("0.0", CultureInfo.InvariantCulture) + "%";
+                if (marketTotalForShare > 0)
+                    share = ((double)rank.EstimatedGil * 100D / marketTotalForShare)
+                        .ToString("0.0", CultureInfo.InvariantCulture) + "%";
+                string shopShare = "0.0%";
+                if (shopTotalForShare > 0)
+                    shopShare = ((double)rank.ShopGil * 100D / shopTotalForShare)
+                        .ToString("0.0", CultureInfo.InvariantCulture) + "%";
                 AppendLine(builder,
                     (index + 1).ToString(CultureInfo.InvariantCulture),
                     rank.ItemId.ToString(CultureInfo.InvariantCulture),
@@ -99,18 +106,22 @@ namespace ACT.SubmarineLedger.Services
                     rank.IsHq ? "HQ" : "NQ",
                     rank.Quantity.ToString(CultureInfo.InvariantCulture),
                     rank.EstimatedGil.ToString(CultureInfo.InvariantCulture),
-                    share);
+                    share,
+                    rank.ShopGil.ToString(CultureInfo.InvariantCulture),
+                    shopShare);
             }
             builder.AppendLine();
 
             AppendLine(builder, "【每日收益趋势】");
-            AppendLine(builder, "日期", "当日估值(Gil)", "累计估值(Gil)");
+            AppendLine(builder, "日期", "当日市场估值(Gil)", "累计市场估值(Gil)", "当日商店回收(Gil)", "累计商店回收(Gil)");
             foreach (DailyRevenuePoint point in trendList)
             {
                 AppendLine(builder,
                     point.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                     point.DayGil.ToString(CultureInfo.InvariantCulture),
-                    point.CumulativeGil.ToString(CultureInfo.InvariantCulture));
+                    point.CumulativeGil.ToString(CultureInfo.InvariantCulture),
+                    point.DayShopGil.ToString(CultureInfo.InvariantCulture),
+                    point.CumulativeShopGil.ToString(CultureInfo.InvariantCulture));
             }
             builder.AppendLine();
 

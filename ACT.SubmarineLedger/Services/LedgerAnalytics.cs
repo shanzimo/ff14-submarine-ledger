@@ -87,6 +87,7 @@ namespace ACT.SubmarineLedger.Services
         public string ItemName { get; set; }
         public long Quantity { get; set; }
         public long EstimatedGil { get; set; }
+        public long ShopGil { get; set; }
         public int RowCount { get; set; }
     }
 
@@ -95,12 +96,16 @@ namespace ACT.SubmarineLedger.Services
         public DateTime Date { get; set; }
         public long DayGil { get; set; }
         public long CumulativeGil { get; set; }
+        public long DayShopGil { get; set; }
+        public long CumulativeShopGil { get; set; }
     }
 
-    /// <summary>收益看板的聚合计算：物品收益排行与累计收益趋势。均为纯函数，便于离线测试。</summary>
+    /// <summary>收益看板的聚合计算：物品收益排行与累计收益趋势（市场估价与商店回收分列）。均为纯函数，便于离线测试。</summary>
     public static class LedgerAnalytics
     {
-        /// <summary>按物品（NQ/HQ 分开）汇总市场估值；只统计已有估价的条目，按估值降序排列。</summary>
+        /// <summary>
+        /// 按物品（NQ/HQ 分开）汇总市场估值与商店回收；只统计至少有一种价格的条目，按市场估值降序排列。
+        /// </summary>
         public static List<ItemRevenueRank> BuildItemRanking(IEnumerable<DisplayLootRow> rows, int maxItems)
         {
             Dictionary<string, ItemRevenueRank> map = new Dictionary<string, ItemRevenueRank>(StringComparer.Ordinal);
@@ -108,7 +113,7 @@ namespace ACT.SubmarineLedger.Services
             {
                 foreach (DisplayLootRow row in rows)
                 {
-                    if (row == null || !row.TotalPrice.HasValue)
+                    if (row == null || (!row.TotalPrice.HasValue && !row.ShopTotalPrice.HasValue))
                         continue;
                     string key = row.ItemId.ToString(CultureInfo.InvariantCulture) + (row.IsHq ? "|HQ" : "|NQ");
                     ItemRevenueRank rank;
@@ -126,7 +131,10 @@ namespace ACT.SubmarineLedger.Services
                     }
                     rank.RowCount++;
                     rank.Quantity = AddCapped(rank.Quantity, row.Quantity);
-                    rank.EstimatedGil = AddCapped(rank.EstimatedGil, row.TotalPrice.Value);
+                    if (row.TotalPrice.HasValue)
+                        rank.EstimatedGil = AddCapped(rank.EstimatedGil, row.TotalPrice.Value);
+                    if (row.ShopTotalPrice.HasValue)
+                        rank.ShopGil = AddCapped(rank.ShopGil, row.ShopTotalPrice.Value);
                 }
             }
 
@@ -136,6 +144,9 @@ namespace ACT.SubmarineLedger.Services
                 int byGil = right.EstimatedGil.CompareTo(left.EstimatedGil);
                 if (byGil != 0)
                     return byGil;
+                int byShop = right.ShopGil.CompareTo(left.ShopGil);
+                if (byShop != 0)
+                    return byShop;
                 int byQuantity = right.Quantity.CompareTo(left.Quantity);
                 if (byQuantity != 0)
                     return byQuantity;
@@ -150,57 +161,89 @@ namespace ACT.SubmarineLedger.Services
         }
 
         /// <summary>
-        /// 按自然日汇总市场估值并累加；数据跨度大于 maxPoints 天时按等距桶合并，点日期取桶的最后一天。
-        /// 没有已估价条目时返回空列表。
+        /// 按自然日分别汇总市场估值与商店回收并累加；数据跨度大于 maxPoints 天时按等距桶合并，点日期取桶的最后一天。
+        /// 两类价格都没有数据时返回空列表。
         /// </summary>
         public static List<DailyRevenuePoint> BuildCumulativeTrend(IEnumerable<DisplayLootRow> rows, int maxPoints)
         {
-            Dictionary<DateTime, long> byDay = new Dictionary<DateTime, long>();
+            Dictionary<DateTime, long> marketByDay = new Dictionary<DateTime, long>();
+            Dictionary<DateTime, long> shopByDay = new Dictionary<DateTime, long>();
             if (rows != null)
             {
                 foreach (DisplayLootRow row in rows)
                 {
-                    if (row == null || !row.TotalPrice.HasValue)
+                    if (row == null)
                         continue;
                     DateTime day = row.CollectedAt.Date;
-                    long existing;
-                    byDay.TryGetValue(day, out existing);
-                    byDay[day] = AddCapped(existing, row.TotalPrice.Value);
+                    if (row.TotalPrice.HasValue)
+                    {
+                        long existing;
+                        marketByDay.TryGetValue(day, out existing);
+                        marketByDay[day] = AddCapped(existing, row.TotalPrice.Value);
+                    }
+                    if (row.ShopTotalPrice.HasValue)
+                    {
+                        long existingShop;
+                        shopByDay.TryGetValue(day, out existingShop);
+                        shopByDay[day] = AddCapped(existingShop, row.ShopTotalPrice.Value);
+                    }
                 }
             }
 
             List<DailyRevenuePoint> points = new List<DailyRevenuePoint>();
-            if (byDay.Count == 0)
+            if (marketByDay.Count == 0 && shopByDay.Count == 0)
                 return points;
 
-            DateTime first = byDay.Keys.Min();
-            DateTime last = byDay.Keys.Max();
+            DateTime first = DateTime.MaxValue;
+            DateTime last = DateTime.MinValue;
+            foreach (DateTime day in marketByDay.Keys)
+            {
+                if (day < first)
+                    first = day;
+                if (day > last)
+                    last = day;
+            }
+            foreach (DateTime day in shopByDay.Keys)
+            {
+                if (day < first)
+                    first = day;
+                if (day > last)
+                    last = day;
+            }
             if (maxPoints < 1)
                 maxPoints = 1;
             int totalDays = (last - first).Days + 1;
             int bucketDays = totalDays <= maxPoints ? 1 : (totalDays + maxPoints - 1) / maxPoints;
-            long cumulative = 0;
+            long cumulativeMarket = 0;
+            long cumulativeShop = 0;
             for (DateTime bucketStart = first; bucketStart <= last; bucketStart = bucketStart.AddDays(bucketDays))
             {
                 DateTime bucketEnd = bucketStart.AddDays(bucketDays - 1);
                 if (bucketEnd > last)
                     bucketEnd = last;
-                long bucketGil = 0;
+                long bucketMarket = 0;
+                long bucketShop = 0;
                 for (int offset = 0; offset < bucketDays; offset++)
                 {
                     DateTime day = bucketStart.AddDays(offset);
                     if (day > bucketEnd)
                         break;
-                    long value;
-                    if (byDay.TryGetValue(day, out value))
-                        bucketGil = AddCapped(bucketGil, value);
+                    long marketValue;
+                    if (marketByDay.TryGetValue(day, out marketValue))
+                        bucketMarket = AddCapped(bucketMarket, marketValue);
+                    long shopValue;
+                    if (shopByDay.TryGetValue(day, out shopValue))
+                        bucketShop = AddCapped(bucketShop, shopValue);
                 }
-                cumulative = AddCapped(cumulative, bucketGil);
+                cumulativeMarket = AddCapped(cumulativeMarket, bucketMarket);
+                cumulativeShop = AddCapped(cumulativeShop, bucketShop);
                 points.Add(new DailyRevenuePoint
                 {
                     Date = bucketEnd,
-                    DayGil = bucketGil,
-                    CumulativeGil = cumulative
+                    DayGil = bucketMarket,
+                    CumulativeGil = cumulativeMarket,
+                    DayShopGil = bucketShop,
+                    CumulativeShopGil = cumulativeShop
                 });
             }
             return points;

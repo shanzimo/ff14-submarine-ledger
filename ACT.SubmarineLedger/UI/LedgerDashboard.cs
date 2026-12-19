@@ -21,10 +21,10 @@ namespace ACT.SubmarineLedger.UI
 
         private readonly float _dpiScale;
         private readonly Font _titleFont;
-        private readonly Font _valueFont;
         private readonly Font _bodyFont;
         private readonly Font _smallFont;
         private readonly Font _rankFont;
+        private readonly Font _metricFont;
 
         private List<ItemRevenueRank> _ranking = new List<ItemRevenueRank>();
         private int _rankTotalCount;
@@ -37,10 +37,10 @@ namespace ACT.SubmarineLedger.UI
         {
             _dpiScale = hostDpi > 0 ? hostDpi / 96F : 1F;
             _titleFont = LedgerFonts.Display(10.5F);
-            _valueFont = LedgerFonts.Display(9.5F);
             _bodyFont = LedgerFonts.Body(9F, FontStyle.Bold);
             _smallFont = LedgerFonts.Body(8F, FontStyle.Regular);
             _rankFont = LedgerFonts.Body(7.5F, FontStyle.Bold);
+            _metricFont = LedgerFonts.Body(8.5F, FontStyle.Bold);
 
             DoubleBuffered = true;
             ResizeRedraw = true;
@@ -184,8 +184,19 @@ namespace ACT.SubmarineLedger.UI
             if (right - left < Dpi(30) || bounds.Height < Dpi(36))
                 return;
 
-            string title = "物品收益排行";
+            int contentWidth = right - left;
+            bool showQuantity = contentWidth >= Dpi(300);
+            int qtyReserve = showQuantity ? Dpi(40) : 0;
+            int metricWidth = (contentWidth - Dpi(26) - qtyReserve - Dpi(8) - Dpi(100)) / 2;
+            if (metricWidth < Dpi(58))
+                metricWidth = Dpi(58);
+            if (metricWidth > Dpi(96))
+                metricWidth = Dpi(96);
+            int shopColLeft = right - metricWidth;
+            int marketColLeft = shopColLeft - Dpi(4) - metricWidth;
+
             int titleHeight = Dpi(20);
+            string title = "物品收益排行";
             int titleWidth = TextRenderer.MeasureText(title, _titleFont, new Size(2000, 100),
                 TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
             TextRenderer.DrawText(graphics, title, _titleFont,
@@ -193,19 +204,28 @@ namespace ACT.SubmarineLedger.UI
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
                 TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
 
-            string tag;
+            // 右上方两列数值的列标题
+            TextRenderer.DrawText(graphics, "市场估值", _rankFont,
+                new Rectangle(marketColLeft, top, metricWidth, titleHeight), LedgerUiTheme.AccentStrong,
+                TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+                TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+            TextRenderer.DrawText(graphics, "商店回收", _rankFont,
+                new Rectangle(shopColLeft, top, metricWidth, titleHeight), LedgerUiTheme.ShopHeader,
+                TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+                TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+
+            string tag = "按市场估值排序";
             if (_rankTotalCount > _ranking.Count)
-                tag = "前 " + _ranking.Count + " / 共 " + _rankTotalCount + " 项";
+                tag += " · 前 " + _ranking.Count + " / 共 " + _rankTotalCount + " 项";
             else if (_rankTotalCount > 0)
-                tag = "共 " + _rankTotalCount + " 项 · 按市场估值";
-            else
-                tag = "按市场估值";
-            int tagLeft = left + titleWidth + Dpi(10);
-            if (right - tagLeft > Dpi(24))
+                tag += " · 共 " + _rankTotalCount + " 项";
+            int tagLeft = left + titleWidth + Dpi(8);
+            int tagRight = marketColLeft - Dpi(8);
+            if (tagRight - tagLeft > Dpi(30))
             {
                 TextRenderer.DrawText(graphics, tag, _smallFont,
-                    new Rectangle(tagLeft, top, right - tagLeft, titleHeight), LedgerUiTheme.Muted,
-                    TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+                    new Rectangle(tagLeft, top, tagRight - tagLeft, titleHeight), LedgerUiTheme.Muted,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
                     TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
             }
 
@@ -225,21 +245,30 @@ namespace ACT.SubmarineLedger.UI
             if (_ranking.Count == 0)
             {
                 DrawCenteredHint(graphics, new Rectangle(left, rowsTop, right - left, rowsBottom - rowsTop),
-                    "该范围内暂无已估价物品", "刷新物价或设置手动单价后会出现在这里");
+                    "该范围内暂无估值物品", "刷新物价或设置手动单价后会出现在这里");
             }
             else
             {
                 int rowsHeight = rowsBottom - rowsTop;
-                int maxRowsByHeight = rowsHeight / Dpi(17);
+                int maxRowsByHeight = rowsHeight / Dpi(18);
                 int rowCount = Math.Min(_ranking.Count, Math.Max(0, maxRowsByHeight));
                 if (rowCount > 0)
                 {
                     int rowHeight = Math.Min(Dpi(32), rowsHeight / rowCount);
-                    long maxGil = _ranking[0].EstimatedGil;
+                    long maxMarket = 0;
+                    long maxShop = 0;
+                    for (int index = 0; index < rowCount; index++)
+                    {
+                        if (_ranking[index].EstimatedGil > maxMarket)
+                            maxMarket = _ranking[index].EstimatedGil;
+                        if (_ranking[index].ShopGil > maxShop)
+                            maxShop = _ranking[index].ShopGil;
+                    }
                     for (int index = 0; index < rowCount; index++)
                     {
                         Rectangle rowRect = new Rectangle(left, rowsTop + index * rowHeight, right - left, rowHeight);
-                        DrawRankingRow(graphics, rowRect, _ranking[index], index, maxGil);
+                        DrawRankingRow(graphics, rowRect, _ranking[index], index, maxMarket, maxShop,
+                            marketColLeft, metricWidth, shopColLeft, qtyReserve);
                     }
                 }
             }
@@ -254,15 +283,19 @@ namespace ACT.SubmarineLedger.UI
             }
         }
 
-        private void DrawRankingRow(Graphics graphics, Rectangle row, ItemRevenueRank rank, int index, long maxGil)
+        private void DrawRankingRow(Graphics graphics, Rectangle row, ItemRevenueRank rank, int index,
+            long maxMarket, long maxShop, int marketColLeft, int metricWidth, int shopColLeft, int qtyReserve)
         {
             if (row.Width < Dpi(60) || row.Height < Dpi(12))
                 return;
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
 
-            int circleSize = Math.Min(Dpi(18), Math.Max(Dpi(10), row.Height - Dpi(10)));
+            bool drawBars = row.Height >= Dpi(26) && (maxMarket > 0 || maxShop > 0);
+            int contentHeight = drawBars ? row.Height - Dpi(8) : row.Height;
+
+            int circleSize = Math.Min(Dpi(18), Math.Max(Dpi(10), contentHeight - Dpi(4)));
             int circleX = row.Left;
-            int circleY = row.Top + (row.Height - circleSize) / 2;
+            int circleY = row.Top + (contentHeight - circleSize) / 2;
             Color circleFill = index == 0
                 ? LedgerUiTheme.Gold
                 : (index == 1 ? LedgerPaint.Mix(LedgerUiTheme.AccentHover, LedgerUiTheme.Gold, 0.35F) : LedgerUiTheme.Selection);
@@ -273,72 +306,77 @@ namespace ACT.SubmarineLedger.UI
                 graphics.FillEllipse(fill, circleX, circleY, circleSize, circleSize);
             using (Pen border = new Pen(circleBorder, Math.Max(1F, 1.2F * _dpiScale)))
                 graphics.DrawEllipse(border, circleX, circleY, circleSize, circleSize);
-            using (Font numberFont = LedgerFonts.Body(7.5F, FontStyle.Bold))
-                TextRenderer.DrawText(graphics, (index + 1).ToString(CultureInfo.InvariantCulture), numberFont,
-                    new Rectangle(circleX, circleY, circleSize, circleSize),
-                    index == 0 ? LedgerUiTheme.PrimaryText : LedgerUiTheme.AccentStrong,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
-                    TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+            TextRenderer.DrawText(graphics, (index + 1).ToString(CultureInfo.InvariantCulture), _rankFont,
+                new Rectangle(circleX, circleY, circleSize, circleSize),
+                index == 0 ? LedgerUiTheme.PrimaryText : LedgerUiTheme.AccentStrong,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
+                TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
 
             int textLeft = circleX + circleSize + Dpi(8);
-            int gilReserve = Math.Min(Dpi(104), Math.Max(Dpi(56), row.Width / 3));
-            int gilLeft = row.Right - gilReserve;
-            bool showQuantity = row.Width >= Dpi(250);
-            int quantityReserve = showQuantity ? Dpi(42) : 0;
-
+            int nameRight = marketColLeft - qtyReserve - Dpi(4);
             string name = (rank.ItemName ?? string.Empty) + (rank.IsHq ? "  HQ" : string.Empty);
-            int nameRight = gilLeft - quantityReserve - Dpi(4);
             if (nameRight > textLeft + Dpi(8))
             {
-                Rectangle nameRect = new Rectangle(textLeft, row.Top, nameRight - textLeft,
-                    Math.Max(Dpi(12), row.Height - Dpi(4)));
+                Rectangle nameRect = new Rectangle(textLeft, row.Top, nameRight - textLeft, contentHeight);
                 TextRenderer.DrawText(graphics, name, _bodyFont, nameRect, LedgerUiTheme.Text,
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
                     TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
             }
 
-            if (showQuantity)
+            if (qtyReserve > 0)
             {
                 TextRenderer.DrawText(graphics, "×" + rank.Quantity.ToString("N0", CultureInfo.InvariantCulture),
                     _smallFont,
-                    new Rectangle(gilLeft - quantityReserve, row.Top, quantityReserve - Dpi(4),
-                        Math.Max(Dpi(12), row.Height - Dpi(4))),
+                    new Rectangle(marketColLeft - qtyReserve, row.Top, qtyReserve - Dpi(4), contentHeight),
                     LedgerUiTheme.Muted,
                     TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
                     TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
             }
 
-            TextRenderer.DrawText(graphics, FormatGil(rank.EstimatedGil) + " Gil", _valueFont,
-                new Rectangle(gilLeft, row.Top, gilReserve, Math.Max(Dpi(12), row.Height - Dpi(4))),
-                LedgerUiTheme.AccentStrong,
+            string unitSuffix = metricWidth >= Dpi(80) ? " Gil" : string.Empty;
+            TextRenderer.DrawText(graphics, FormatGil(rank.EstimatedGil) + unitSuffix, _metricFont,
+                new Rectangle(marketColLeft, row.Top, metricWidth, contentHeight), LedgerUiTheme.AccentStrong,
+                TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+                TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+            TextRenderer.DrawText(graphics, FormatGil(rank.ShopGil) + unitSuffix, _metricFont,
+                new Rectangle(shopColLeft, row.Top, metricWidth, contentHeight), LedgerUiTheme.ShopHeader,
                 TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
                 TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
 
-            if (row.Height >= Dpi(21) && maxGil > 0)
+            if (drawBars)
             {
-                int barHeight = Math.Max(Dpi(2), Dpi(3));
-                int barTop = row.Bottom - Dpi(4);
-                Rectangle track = new Rectangle(textLeft, barTop, Math.Max(0, row.Right - textLeft), barHeight);
-                if (track.Width > barHeight)
-                {
-                    using (GraphicsPath trackPath = LedgerPaint.Rounded(track, barHeight / 2F))
-                    using (SolidBrush trackBrush = new SolidBrush(LedgerUiTheme.Inset))
-                        graphics.FillPath(trackBrush, trackPath);
-                    double ratio = (double)rank.EstimatedGil / maxGil;
-                    if (ratio > 0.015D)
-                    {
-                        if (ratio > 1D)
-                            ratio = 1D;
-                        int fillWidth = Math.Max(barHeight, (int)Math.Round(track.Width * ratio));
-                        Rectangle fillRect = new Rectangle(track.X, track.Y, Math.Min(track.Width, fillWidth), barHeight);
-                        using (GraphicsPath fillPath = LedgerPaint.Rounded(fillRect, barHeight / 2F))
-                        using (LinearGradientBrush fillBrush = new LinearGradientBrush(
-                            new Rectangle(fillRect.X, fillRect.Y, Math.Max(1, fillRect.Width), fillRect.Height + 1),
-                            LedgerUiTheme.AccentHover, LedgerUiTheme.AccentStrong, LinearGradientMode.Horizontal))
-                            graphics.FillPath(fillBrush, fillPath);
-                    }
-                }
+                int barHeight = Math.Max(Dpi(2), Dpi(2.5F));
+                int trackLeft = textLeft;
+                int trackWidth = Math.Max(0, row.Right - textLeft);
+                int shopBarTop = row.Bottom - Dpi(3) - barHeight;
+                int marketBarTop = shopBarTop - Dpi(2) - barHeight;
+                DrawMetricBar(graphics, new Rectangle(trackLeft, marketBarTop, trackWidth, barHeight),
+                    maxMarket > 0 ? (double)rank.EstimatedGil / maxMarket : 0D,
+                    LedgerUiTheme.AccentHover, LedgerUiTheme.AccentStrong);
+                DrawMetricBar(graphics, new Rectangle(trackLeft, shopBarTop, trackWidth, barHeight),
+                    maxShop > 0 ? (double)rank.ShopGil / maxShop : 0D,
+                    LedgerUiTheme.Gold, LedgerUiTheme.ShopHeader);
             }
+        }
+
+        private void DrawMetricBar(Graphics graphics, Rectangle track, double ratio, Color start, Color end)
+        {
+            if (track.Width <= track.Height || track.Height <= 0)
+                return;
+            using (GraphicsPath trackPath = LedgerPaint.Rounded(track, track.Height / 2F))
+            using (SolidBrush trackBrush = new SolidBrush(LedgerPaint.Alpha(LedgerUiTheme.Stroke, 95)))
+                graphics.FillPath(trackBrush, trackPath);
+            if (ratio <= 0.015D)
+                return;
+            if (ratio > 1D)
+                ratio = 1D;
+            int fillWidth = Math.Max(track.Height, (int)Math.Round(track.Width * ratio));
+            Rectangle fillRect = new Rectangle(track.X, track.Y, Math.Min(track.Width, fillWidth), track.Height);
+            using (GraphicsPath fillPath = LedgerPaint.Rounded(fillRect, track.Height / 2F))
+            using (LinearGradientBrush fillBrush = new LinearGradientBrush(
+                new Rectangle(fillRect.X, fillRect.Y, Math.Max(1, fillRect.Width), fillRect.Height + 1),
+                start, end, LinearGradientMode.Horizontal))
+                graphics.FillPath(fillBrush, fillPath);
         }
 
         private void DrawTrendCard(Graphics graphics, Rectangle bounds)
@@ -360,24 +398,35 @@ namespace ACT.SubmarineLedger.UI
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
                 TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
 
-            string totalText = _summary.HasOverflow
-                ? "金额超出显示范围"
-                : "累计 " + FormatGil(_summary.TotalEstimatedGil) + " Gil";
-            int totalWidth = TextRenderer.MeasureText(totalText, _valueFont, new Size(2000, 100),
+            // 右上角图例：市场估价 / 商店回收，两套累计值分列
+            string marketLegend = _summary.HasOverflow
+                ? "市场 溢出"
+                : "市场 " + FormatGil(_summary.TotalEstimatedGil);
+            string shopLegend = _summary.HasShopOverflow
+                ? "回收 溢出"
+                : "回收 " + FormatGil(_summary.TotalShopGil);
+            int dotSize = Math.Max(Dpi(5), 5);
+            int dotGap = Dpi(3);
+            int chipGap = Dpi(10);
+            int marketLegendWidth = TextRenderer.MeasureText(marketLegend, _metricFont, new Size(2000, 100),
                 TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
-            int totalLeft = right - totalWidth - Dpi(2);
-            if (totalLeft > left + titleWidth + Dpi(8))
+            int shopLegendWidth = TextRenderer.MeasureText(shopLegend, _metricFont, new Size(2000, 100),
+                TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
+            int legendWidth = dotSize + dotGap + marketLegendWidth + chipGap + dotSize + dotGap + shopLegendWidth;
+            int legendLeft = right - legendWidth;
+            if (legendLeft > left + titleWidth + Dpi(8))
             {
-                TextRenderer.DrawText(graphics, totalText, _valueFont,
-                    new Rectangle(totalLeft, top, totalWidth + Dpi(2), titleHeight), LedgerUiTheme.AccentStrong,
-                    TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
-                    TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+                DrawLegendItem(graphics, ref legendLeft, top, titleHeight, dotSize, dotGap,
+                    marketLegend, marketLegendWidth, LedgerUiTheme.AccentStrong);
+                legendLeft += chipGap;
+                DrawLegendItem(graphics, ref legendLeft, top, titleHeight, dotSize, dotGap,
+                    shopLegend, shopLegendWidth, LedgerUiTheme.ShopHeader);
             }
 
             Rectangle subtitleRect = new Rectangle(left, top + Dpi(18), right - left, Dpi(14));
             if (subtitleRect.Bottom < bounds.Bottom - Dpi(10))
             {
-                TextRenderer.DrawText(graphics, _rangeLabel + " · 仅统计已估价条目", _smallFont,
+                TextRenderer.DrawText(graphics, _rangeLabel + " · 市场按已估价条目，回收按商店静态价", _smallFont,
                     subtitleRect, LedgerUiTheme.Muted,
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
                     TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
@@ -392,25 +441,29 @@ namespace ACT.SubmarineLedger.UI
 
             if (_trend.Count == 0)
             {
-                DrawCenteredHint(graphics, chartRect, "该范围内暂无已估价记录", null);
+                DrawCenteredHint(graphics, chartRect, "该范围内暂无估价记录", null);
                 return;
             }
 
-            int gutter = Math.Min(Dpi(48), Math.Max(Dpi(28), chartRect.Width / 5));
-            int plotLeft = chartRect.Left + gutter;
-            int plotRight = chartRect.Right - Dpi(6);
+            int leftGutter = Math.Min(Dpi(48), Math.Max(Dpi(28), chartRect.Width / 5));
+            int rightGutter = leftGutter;
+            int plotLeft = chartRect.Left + leftGutter;
+            int plotRight = chartRect.Right - rightGutter;
             int plotTop = chartRect.Top + Dpi(6);
             int plotBottom = chartRect.Bottom;
             if (plotRight - plotLeft < Dpi(20) || plotBottom - plotTop < Dpi(12))
                 return;
 
-            long maxValue = _trend[_trend.Count - 1].CumulativeGil;
-            if (maxValue < 0)
-                maxValue = 0;
+            long marketMax = _trend[_trend.Count - 1].CumulativeGil;
+            if (marketMax < 0)
+                marketMax = 0;
+            long shopMax = _trend[_trend.Count - 1].CumulativeShopGil;
+            if (shopMax < 0)
+                shopMax = 0;
 
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
 
-            // 横向网格线与 Y 轴刻度
+            // 横向网格线与左右双轴刻度
             for (int step = 0; step <= 2; step++)
             {
                 float level = step / 2F;
@@ -428,64 +481,83 @@ namespace ACT.SubmarineLedger.UI
             }
 
             int labelHeight = Dpi(13);
-            TextRenderer.DrawText(graphics, FormatGil(maxValue), _smallFont,
-                new Rectangle(chartRect.Left, plotTop - labelHeight / 2, gutter - Dpi(6), labelHeight),
-                LedgerUiTheme.Muted,
-                TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
-                TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
-            TextRenderer.DrawText(graphics, "0", _smallFont,
-                new Rectangle(chartRect.Left, plotBottom - labelHeight / 2, gutter - Dpi(6), labelHeight),
-                LedgerUiTheme.Muted,
-                TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
-                TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+            DrawAxisLabel(graphics, FormatGil(marketMax),
+                new Rectangle(chartRect.Left, plotTop - labelHeight / 2, leftGutter - Dpi(6), labelHeight),
+                LedgerUiTheme.AccentStrong, true);
+            DrawAxisLabel(graphics, "0",
+                new Rectangle(chartRect.Left, plotBottom - labelHeight / 2, leftGutter - Dpi(6), labelHeight),
+                LedgerUiTheme.Muted, true);
+            DrawAxisLabel(graphics, FormatGil(shopMax),
+                new Rectangle(plotRight + Dpi(4), plotTop - labelHeight / 2, rightGutter - Dpi(6), labelHeight),
+                LedgerUiTheme.ShopHeader, false);
+            DrawAxisLabel(graphics, "0",
+                new Rectangle(plotRight + Dpi(4), plotBottom - labelHeight / 2, rightGutter - Dpi(6), labelHeight),
+                LedgerUiTheme.Muted, false);
 
-            List<PointF> points = new List<PointF>(_trend.Count);
+            List<PointF> marketPoints = new List<PointF>(_trend.Count);
+            List<PointF> shopPoints = new List<PointF>(_trend.Count);
             for (int index = 0; index < _trend.Count; index++)
             {
                 float x = _trend.Count == 1
                     ? plotLeft + (plotRight - plotLeft) / 2F
                     : plotLeft + (plotRight - plotLeft) * index / (float)(_trend.Count - 1);
-                double ratio = maxValue <= 0 ? 0D : (double)_trend[index].CumulativeGil / maxValue;
-                if (ratio < 0D)
-                    ratio = 0D;
-                if (ratio > 1D)
-                    ratio = 1D;
-                float y = plotBottom - (float)((plotBottom - plotTop) * ratio);
-                points.Add(new PointF(x, y));
+                float yMarket = plotBottom - (float)((plotBottom - plotTop) *
+                    ScaleRatio(_trend[index].CumulativeGil, marketMax));
+                float yShop = plotBottom - (float)((plotBottom - plotTop) *
+                    ScaleRatio(_trend[index].CumulativeShopGil, shopMax));
+                marketPoints.Add(new PointF(x, yMarket));
+                shopPoints.Add(new PointF(x, yShop));
             }
 
-            // 渐变面积
-            using (GraphicsPath area = new GraphicsPath())
+            bool hasMarket = marketMax > 0;
+            bool hasShop = shopMax > 0;
+
+            // 市场估价：粉色渐变面积 + 折线
+            if (hasMarket)
             {
-                area.AddLine(points[0].X, plotBottom, points[0].X, points[0].Y);
-                for (int index = 1; index < points.Count; index++)
-                    area.AddLine(points[index - 1], points[index]);
-                area.AddLine(points[points.Count - 1].X, points[points.Count - 1].Y,
-                    points[points.Count - 1].X, plotBottom);
-                area.CloseFigure();
-                RectangleF gradientBounds = new RectangleF(plotLeft, plotTop,
-                    Math.Max(1F, plotRight - plotLeft), Math.Max(1F, plotBottom - plotTop));
-                using (LinearGradientBrush fill = new LinearGradientBrush(gradientBounds,
-                    LedgerPaint.Alpha(LedgerUiTheme.Accent, 112), LedgerPaint.Alpha(LedgerUiTheme.Accent, 10),
-                    LinearGradientMode.Vertical))
-                    graphics.FillPath(fill, area);
+                using (GraphicsPath area = new GraphicsPath())
+                {
+                    area.AddLine(marketPoints[0].X, plotBottom, marketPoints[0].X, marketPoints[0].Y);
+                    for (int index = 1; index < marketPoints.Count; index++)
+                        area.AddLine(marketPoints[index - 1], marketPoints[index]);
+                    area.AddLine(marketPoints[marketPoints.Count - 1].X, marketPoints[marketPoints.Count - 1].Y,
+                        marketPoints[marketPoints.Count - 1].X, plotBottom);
+                    area.CloseFigure();
+                    RectangleF gradientBounds = new RectangleF(plotLeft, plotTop,
+                        Math.Max(1F, plotRight - plotLeft), Math.Max(1F, plotBottom - plotTop));
+                    using (LinearGradientBrush fill = new LinearGradientBrush(gradientBounds,
+                        LedgerPaint.Alpha(LedgerUiTheme.Accent, 112),
+                        LedgerPaint.Alpha(LedgerUiTheme.Accent, 10), LinearGradientMode.Vertical))
+                        graphics.FillPath(fill, area);
+                }
+                using (Pen line = new Pen(LedgerUiTheme.AccentStrong, Math.Max(1.6F, 2F * _dpiScale)))
+                {
+                    line.LineJoin = LineJoin.Round;
+                    line.StartCap = LineCap.Round;
+                    line.EndCap = LineCap.Round;
+                    if (marketPoints.Count > 1)
+                        graphics.DrawLines(line, marketPoints.ToArray());
+                }
             }
 
-            // 折线
-            using (Pen line = new Pen(LedgerUiTheme.AccentStrong, Math.Max(1.6F, 2F * _dpiScale)))
+            // 商店回收：琥珀色折线（用右侧独立刻度）
+            if (hasShop)
             {
-                line.LineJoin = LineJoin.Round;
-                line.StartCap = LineCap.Round;
-                line.EndCap = LineCap.Round;
-                if (points.Count > 1)
-                    graphics.DrawLines(line, points.ToArray());
+                using (Pen shopLine = new Pen(LedgerUiTheme.ShopHeader, Math.Max(1.5F, 1.9F * _dpiScale)))
+                {
+                    shopLine.LineJoin = LineJoin.Round;
+                    shopLine.StartCap = LineCap.Round;
+                    shopLine.EndCap = LineCap.Round;
+                    if (shopPoints.Count > 1)
+                        graphics.DrawLines(shopLine, shopPoints.ToArray());
+                }
             }
 
             // 数据点
-            if (points.Count <= 32)
+            if (marketPoints.Count <= 32 && hasMarket)
             {
                 float dotRadius = Math.Max(2.2F, 2.6F * _dpiScale);
-                foreach (PointF point in points)
+                foreach (PointF point in marketPoints)
                 {
                     using (SolidBrush fill = new SolidBrush(LedgerUiTheme.Surface))
                         graphics.FillEllipse(fill, point.X - dotRadius, point.Y - dotRadius,
@@ -495,19 +567,46 @@ namespace ACT.SubmarineLedger.UI
                             dotRadius * 2F, dotRadius * 2F);
                 }
             }
+            if (shopPoints.Count <= 32 && hasShop)
+            {
+                float shopDotRadius = Math.Max(1.8F, 2.1F * _dpiScale);
+                foreach (PointF point in shopPoints)
+                {
+                    using (SolidBrush fill = new SolidBrush(LedgerUiTheme.Surface))
+                        graphics.FillEllipse(fill, point.X - shopDotRadius, point.Y - shopDotRadius,
+                            shopDotRadius * 2F, shopDotRadius * 2F);
+                    using (Pen border = new Pen(LedgerUiTheme.ShopHeader, Math.Max(1.1F, 1.4F * _dpiScale)))
+                        graphics.DrawEllipse(border, point.X - shopDotRadius, point.Y - shopDotRadius,
+                            shopDotRadius * 2F, shopDotRadius * 2F);
+                }
+            }
 
-            // 末端高亮圆点
-            PointF lastPoint = points[points.Count - 1];
-            float lastRadius = Math.Max(3.2F, 4F * _dpiScale);
-            using (SolidBrush halo = new SolidBrush(LedgerPaint.Alpha(LedgerUiTheme.Accent, 70)))
-                graphics.FillEllipse(halo, lastPoint.X - lastRadius * 2F, lastPoint.Y - lastRadius * 2F,
-                    lastRadius * 4F, lastRadius * 4F);
-            using (SolidBrush fill = new SolidBrush(LedgerUiTheme.AccentStrong))
-                graphics.FillEllipse(fill, lastPoint.X - lastRadius, lastPoint.Y - lastRadius,
-                    lastRadius * 2F, lastRadius * 2F);
-            using (Pen ring = new Pen(LedgerUiTheme.Surface, Math.Max(1.4F, 1.8F * _dpiScale)))
-                graphics.DrawEllipse(ring, lastPoint.X - lastRadius, lastPoint.Y - lastRadius,
-                    lastRadius * 2F, lastRadius * 2F);
+            // 末端高亮圆点（两种估值各自的最末点）
+            if (hasMarket)
+            {
+                PointF lastMarket = marketPoints[marketPoints.Count - 1];
+                float lastRadius = Math.Max(3.2F, 4F * _dpiScale);
+                using (SolidBrush halo = new SolidBrush(LedgerPaint.Alpha(LedgerUiTheme.Accent, 70)))
+                    graphics.FillEllipse(halo, lastMarket.X - lastRadius * 2F, lastMarket.Y - lastRadius * 2F,
+                        lastRadius * 4F, lastRadius * 4F);
+                using (SolidBrush fill = new SolidBrush(LedgerUiTheme.AccentStrong))
+                    graphics.FillEllipse(fill, lastMarket.X - lastRadius, lastMarket.Y - lastRadius,
+                        lastRadius * 2F, lastRadius * 2F);
+                using (Pen ring = new Pen(LedgerUiTheme.Surface, Math.Max(1.4F, 1.8F * _dpiScale)))
+                    graphics.DrawEllipse(ring, lastMarket.X - lastRadius, lastMarket.Y - lastRadius,
+                        lastRadius * 2F, lastRadius * 2F);
+            }
+            if (hasShop)
+            {
+                PointF lastShop = shopPoints[shopPoints.Count - 1];
+                float shopRadius = Math.Max(2.4F, 2.9F * _dpiScale);
+                using (SolidBrush fill = new SolidBrush(LedgerUiTheme.ShopHeader))
+                    graphics.FillEllipse(fill, lastShop.X - shopRadius, lastShop.Y - shopRadius,
+                        shopRadius * 2F, shopRadius * 2F);
+                using (Pen ring = new Pen(LedgerUiTheme.Surface, Math.Max(1.2F, 1.5F * _dpiScale)))
+                    graphics.DrawEllipse(ring, lastShop.X - shopRadius, lastShop.Y - shopRadius,
+                        shopRadius * 2F, shopRadius * 2F);
+            }
 
             // X 轴日期
             string firstDate = _trend[0].Date.ToString("MM-dd", CultureInfo.InvariantCulture);
@@ -521,6 +620,37 @@ namespace ACT.SubmarineLedger.UI
                 new Rectangle(plotRight - Dpi(60), axisTop, Dpi(60), axisHeight), LedgerUiTheme.Muted,
                 TextFormatFlags.Right | TextFormatFlags.Top | TextFormatFlags.SingleLine |
                 TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+        }
+
+        private void DrawLegendItem(Graphics graphics, ref int x, int top, int titleHeight,
+            int dotSize, int dotGap, string text, int textWidth, Color color)
+        {
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            float dotY = top + (titleHeight - dotSize) / 2F;
+            using (SolidBrush dot = new SolidBrush(color))
+                graphics.FillEllipse(dot, x, dotY, dotSize, dotSize);
+            x += dotSize + dotGap;
+            TextRenderer.DrawText(graphics, text, _metricFont,
+                new Rectangle(x, top, textWidth + Dpi(2), titleHeight), color,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+                TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+            x += textWidth;
+        }
+
+        private void DrawAxisLabel(Graphics graphics, string text, Rectangle bounds, Color color, bool alignRight)
+        {
+            TextRenderer.DrawText(graphics, text, _smallFont, bounds, color,
+                (alignRight ? TextFormatFlags.Right : TextFormatFlags.Left) |
+                TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis |
+                TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+        }
+
+        private static double ScaleRatio(long value, long max)
+        {
+            if (max <= 0 || value <= 0)
+                return 0D;
+            double ratio = (double)value / max;
+            return ratio > 1D ? 1D : ratio;
         }
 
         private void DrawCenteredHint(Graphics graphics, Rectangle bounds, string title, string description)
@@ -562,10 +692,10 @@ namespace ACT.SubmarineLedger.UI
             if (disposing)
             {
                 _titleFont.Dispose();
-                _valueFont.Dispose();
                 _bodyFont.Dispose();
                 _smallFont.Dispose();
                 _rankFont.Dispose();
+                _metricFont.Dispose();
             }
             base.Dispose(disposing);
         }

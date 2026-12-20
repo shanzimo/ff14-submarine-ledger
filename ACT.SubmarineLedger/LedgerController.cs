@@ -56,6 +56,7 @@ namespace ACT.SubmarineLedger
             _priceBook = new PriceBook(Path.Combine(dataDirectory, "prices.json"));
             _settingsStore = new SettingsStore(Path.Combine(dataDirectory, "settings.json"));
             _itemCatalog = new ItemCatalog(bundledCatalogPath, Path.Combine(dataDirectory, "item-names.json"));
+            _captureEngine.IdentityResolved += OnIdentityResolved;
         }
 
         public PluginSettings GetSettings()
@@ -99,6 +100,17 @@ namespace ACT.SubmarineLedger
             }
 
             RaiseStatus(outcome.Message);
+        }
+
+        private void OnIdentityResolved(VoyageRecord voyage)
+        {
+            if (voyage == null)
+                return;
+            if (!_ledgerStore.UpdateIdentity(voyage.Id, voyage.SubmarineName, voyage.SubmarineSlot,
+                    voyage.RegisterTime, voyage.IdentitySource))
+                return;
+            RaiseStatus("已识别艇名：" + voyage.SubmarineName);
+            RaiseChanged();
         }
 
         public List<DisplayLootRow> GetDisplayRows(DateTime? from, DateTime? to, string keyword)

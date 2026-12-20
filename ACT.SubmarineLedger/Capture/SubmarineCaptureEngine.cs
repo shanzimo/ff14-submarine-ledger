@@ -30,9 +30,15 @@ namespace ACT.SubmarineLedger.Capture
 
     public sealed class SubmarineCaptureEngine
     {
+        private const double PendingResolutionSeconds = 120D;
         private readonly object _syncRoot = new object();
         private List<SubmarineInfo> _lastSubmarines = new List<SubmarineInfo>();
         private DateTime _lastStatusAt = DateTime.MinValue;
+        private VoyageRecord _pendingVoyage;
+        private DateTime _pendingAt = DateTime.MinValue;
+
+        /// <summary>收艇时未能唯一确认身份的记录，在随后状态列表刷出唯一待报告潜艇时补全身份。</summary>
+        public event Action<VoyageRecord> IdentityResolved;
 
         public CaptureOutcome ProcessMessage(byte[] message, PluginSettings settings, DateTime receivedAt)
         {
@@ -66,10 +72,19 @@ namespace ACT.SubmarineLedger.Capture
                     };
                 }
 
+                VoyageRecord resolvedVoyage;
                 lock (_syncRoot)
                 {
                     _lastSubmarines = submarines;
                     _lastStatusAt = receivedAt;
+                    resolvedVoyage = ResolvePendingLocked(submarines, receivedAt);
+                }
+
+                if (resolvedVoyage != null)
+                {
+                    Action<VoyageRecord> handler = IdentityResolved;
+                    if (handler != null)
+                        handler(resolvedVoyage);
                 }
 
                 return new CaptureOutcome
@@ -133,6 +148,23 @@ namespace ACT.SubmarineLedger.Capture
             if (statusAt == DateTime.MinValue || Math.Abs((receivedAt - statusAt).TotalMinutes) > 30)
             {
                 voyage.IdentitySource = "没有近期潜艇状态列表，身份未确认";
+                RememberPending(voyage, receivedAt);
+                return;
+            }
+
+            // 实测 0x0150：返航待领报告的潜艇会被标记为 status=1 且 returnTime 清零，
+            // 探索中为 status=2 并带预计返航时间；而该状态刷新常在收艇结果包之后约 1 秒才到达。
+            List<SubmarineInfo> ready = GetReadyCandidates(statuses);
+            if (ready.Count == 1)
+            {
+                ApplyMatch(voyage, ready[0], "返航待报告状态唯一匹配");
+                ClearPending();
+                return;
+            }
+            if (ready.Count > 1)
+            {
+                voyage.IdentitySource = "多艘潜艇同时处于待报告状态，未自动关联";
+                RememberPending(voyage, receivedAt);
                 return;
             }
 
@@ -152,14 +184,62 @@ namespace ACT.SubmarineLedger.Capture
                 voyage.IdentitySource = candidates.Count == 0
                     ? "未找到 15 分钟窗口内的唯一返航记录"
                     : "多艘潜艇返航时间相近，未自动关联";
+                RememberPending(voyage, receivedAt);
                 return;
             }
 
-            SubmarineInfo match = candidates[0];
+            ApplyMatch(voyage, candidates[0], "返航时间唯一匹配");
+            ClearPending();
+        }
+
+        private static List<SubmarineInfo> GetReadyCandidates(List<SubmarineInfo> statuses)
+        {
+            return statuses.Where(delegate(SubmarineInfo submarine)
+            {
+                return submarine.Status == 1;
+            }).ToList();
+        }
+
+        private void RememberPending(VoyageRecord voyage, DateTime receivedAt)
+        {
+            lock (_syncRoot)
+            {
+                _pendingVoyage = voyage;
+                _pendingAt = receivedAt;
+            }
+        }
+
+        private void ClearPending()
+        {
+            lock (_syncRoot)
+            {
+                _pendingVoyage = null;
+                _pendingAt = DateTime.MinValue;
+            }
+        }
+
+        private VoyageRecord ResolvePendingLocked(List<SubmarineInfo> statuses, DateTime receivedAt)
+        {
+            VoyageRecord pending = _pendingVoyage;
+            if (pending == null || Math.Abs((receivedAt - _pendingAt).TotalSeconds) > PendingResolutionSeconds)
+                return null;
+
+            List<SubmarineInfo> ready = GetReadyCandidates(statuses);
+            if (ready.Count != 1)
+                return null;
+
+            ApplyMatch(pending, ready[0], "返航后状态刷新匹配");
+            _pendingVoyage = null;
+            _pendingAt = DateTime.MinValue;
+            return pending;
+        }
+
+        private static void ApplyMatch(VoyageRecord voyage, SubmarineInfo match, string source)
+        {
             voyage.SubmarineName = string.IsNullOrWhiteSpace(match.Name) ? "潜艇 " + match.Slot : match.Name;
             voyage.SubmarineSlot = match.Slot;
             voyage.RegisterTime = match.RegisterTime;
-            voyage.IdentitySource = "返航时间唯一匹配";
+            voyage.IdentitySource = source;
         }
     }
 }

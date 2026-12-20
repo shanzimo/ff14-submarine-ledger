@@ -112,6 +112,7 @@ namespace ACT.SubmarineLedger.Models
     public sealed class SubmarineInfo
     {
         public int Slot { get; set; }
+        public ushort Status { get; set; }
         public ushort Rank { get; set; }
         public uint RegisterTime { get; set; }
         public uint ReturnTime { get; set; }

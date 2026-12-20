@@ -4,14 +4,14 @@
 
 通过 FFXIV_ACT_Plugin 的 `NetworkReceived` 事件识别收艇结果，记录物品明细，并按本地商店回收价统计收益；同时保留 Universalis 市场均价与手动单价供明细表参考。
 
-- 当前版本：**v1.7.0**（DLL 版本 1.7.0.0）
+- 当前版本：**v1.7.1**（DLL 版本 1.7.1.0）
 - 运行环境：.NET Framework 4.8，AnyCPU，Windows
 - 界面：粉白主色调（「粉白小潜号」），内嵌站酷快乐体（SIL OFL 1.1）
 - 项目边界：不读取游戏内存、不注入或修改游戏、不上传账本；仅在刷新市场估价时按物品 ID 与大区查询 Universalis 公共接口
 
 ## 功能
 
-- **自动采集**：识别收艇探索结果包，写入本地账本；10 分钟内重复包自动跳过
+- **自动采集**：识别收艇探索结果包，写入本地账本；10 分钟内重复包自动跳过；自动识别艇名（返航待报告状态 / 返航时间唯一匹配，含收艇后状态刷新补全）
 - **本地物品目录**：随包附带物品名称与商店回收价（`item-catalog.json`）
 - **收艇明细**：按时间范围（全部/今天/本周/本月/近 7 天/近 30 天/指定日期）、关键词筛选；可设置手动市场单价
 - **收益看板**：只统计商店回收价——物品回收排行 Top 5（仅统计有商店回收价的物品，只有商店回收价的物品同样显示）与累计商店回收趋势
@@ -36,7 +36,7 @@ dotnet build tests/ACT.SubmarineLedger.Tests.csproj -c Release -p:Platform=AnyCP
 .\tests\bin\Release\ACT.SubmarineLedger.Tests.exe
 ```
 
-预期结果：`测试结果：通过 27，失败 0。`
+预期结果：`测试结果：通过 29，失败 0。`
 
 发布新版本：更新 `Properties/AssemblyInfo.cs` 版本号并构建测试 → 生成仅含 `ACT.SubmarineLedger.dll` 与 `item-catalog.json` 的 `release/ACT.SubmarineLedger.Plugin.vX.Y.Z.zip` → 更新 `update/latest.json`（`version`、`package`、`sha256`、`notes`、`publishedAt`）→ 同一提交推送 `main` 后推送 `vX.Y.Z` 标签，GitHub Actions 会自动校验并创建 Release。
 

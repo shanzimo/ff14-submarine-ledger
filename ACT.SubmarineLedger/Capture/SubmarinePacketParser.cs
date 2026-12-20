@@ -148,6 +148,7 @@ namespace ACT.SubmarineLedger.Capture
                 submarines.Add(new SubmarineInfo
                 {
                     Slot = index + 1,
+                    Status = ReadUInt16(message, baseOffset),
                     Rank = ReadUInt16(message, baseOffset + 0x02),
                     RegisterTime = registerTime,
                     ReturnTime = ReadUInt32(message, baseOffset + 0x08),

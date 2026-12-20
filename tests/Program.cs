@@ -33,6 +33,8 @@ namespace ACT.SubmarineLedger.Tests
             Run("合法收艇包与五个航点", TestValidExplorationPacket);
             Run("畸形收艇包拒绝写入", TestMalformedExplorationPackets);
             Run("状态列表与唯一艇名匹配", TestUniqueIdentityAssociation);
+            Run("返航待报告状态识别艇名", TestReturnedStatusIdentity);
+            Run("收艇后状态刷新补全艇名并落盘", TestPendingReturnedIdentityResolution);
             Run("多艇相近返航及过期状态不关联", TestAmbiguousAndStaleIdentity);
             Run("十分钟去重与账本持久化", TestLedgerDeduplicationAndPersistence);
             Run("NQ/HQ 物价与手动价格优先", TestPriceBook);
@@ -150,6 +152,86 @@ namespace ACT.SubmarineLedger.Tests
             AssertEqual(1, result.Voyage.SubmarineSlot, "潜艇槽位匹配错误");
             AssertEqual((uint)100000, result.Voyage.RegisterTime, "注册时间匹配错误");
             AssertEqual("返航时间唯一匹配", result.Voyage.IdentitySource, "身份来源说明错误");
+        }
+
+        private static void TestReturnedStatusIdentity()
+        {
+            DateTime now = DateTime.Now;
+            byte[] status = CreateStatus(new[]
+            {
+                now.AddHours(2), now, now.AddHours(5), now.AddHours(3)
+            });
+            MarkReturned(status, 1, "红宝石神兵");
+
+            List<SubmarineInfo> parsed;
+            string error;
+            AssertTrue(SubmarinePacketParser.TryParseStatusList(status, 0x0150, out parsed, out error),
+                "真实结构状态列表解析失败：" + error);
+            AssertEqual(4, parsed.Count, "状态列表应解析出 4 艘潜艇");
+            AssertEqual((ushort)1, parsed[1].Status, "待报告潜艇 status 应为 1");
+            AssertEqual((uint)0, parsed[1].ReturnTime, "待报告潜艇返航时间应清零");
+            AssertEqual("红宝石神兵", parsed[1].Name, "中文艇名解码错误");
+
+            SubmarineCaptureEngine engine = new SubmarineCaptureEngine();
+            engine.ProcessMessage(status, new PluginSettings(), now);
+            CaptureOutcome result = engine.ProcessMessage(CreateResult(1), new PluginSettings(), now.AddSeconds(5));
+            AssertEqual(CaptureOutcomeKind.VoyageCaptured, result.Kind, "收艇结果未识别");
+            AssertEqual("红宝石神兵", result.Voyage.SubmarineName, "待报告状态应匹配到唯一艇名");
+            AssertEqual(2, result.Voyage.SubmarineSlot, "待报告状态艇位错误");
+            AssertEqual("返航待报告状态唯一匹配", result.Voyage.IdentitySource, "待报告状态来源说明错误");
+
+            byte[] doubleReady = CreateStatus(new[] { now, now });
+            MarkReturned(doubleReady, 0, "甲艇");
+            MarkReturned(doubleReady, 1, "乙艇");
+            SubmarineCaptureEngine ambiguous = new SubmarineCaptureEngine();
+            ambiguous.ProcessMessage(doubleReady, new PluginSettings(), now);
+            CaptureOutcome ambiguousResult = ambiguous.ProcessMessage(CreateResult(1), new PluginSettings(), now.AddSeconds(5));
+            AssertEqual("未确认", ambiguousResult.Voyage.SubmarineName, "多艘待报告时不应猜测艇名");
+            AssertContains(ambiguousResult.Voyage.IdentitySource, "多艘潜艇同时处于待报告状态",
+                "多艘待报告应说明歧义原因");
+        }
+
+        private static void TestPendingReturnedIdentityResolution()
+        {
+            string directory = NewScratch("identity-pending");
+            LedgerController controller = new LedgerController(directory, string.Empty);
+            PluginSettings settings = controller.GetSettings();
+            settings.AutoPriceEnabled = false;
+            controller.SaveSettings(settings);
+
+            DateTime now = DateTime.Now;
+            // 实测流程：返航待报告前，状态列表里多个潜艇均为 status=2 且返航时间已过期；
+            // 收艇结果包先到，随后约 1 秒状态列表才把被领取的潜艇刷新为 status=1、returnTime=0。
+            byte[] exploring = CreateStatus(new[]
+            {
+                now.AddHours(-20), now.AddHours(-19), now.AddHours(-18), now.AddHours(-17)
+            });
+            for (int index = 0; index < 4; index++)
+                SetEntryStatus(exploring, index, 2);
+            controller.ProcessNetworkMessage(exploring);
+
+            byte[] result = CreateResult(1);
+            FillSector(result, 0, 12, 21792, 3, 0, 0, 0, 0);
+            controller.ProcessNetworkMessage(result);
+            DisplayLootRow before = controller.GetDisplayRows(null, null, string.Empty).Single();
+            AssertEqual("未确认", before.SubmarineName, "状态刷新前的艇名不应猜测");
+
+            byte[] ready = CreateStatus(new[]
+            {
+                now.AddHours(-20), now.AddHours(-19), now.AddHours(-18), now.AddHours(-17)
+            });
+            for (int index = 0; index < 4; index++)
+                SetEntryStatus(ready, index, 2);
+            MarkReturned(ready, 1, "红宝石神兵");
+            controller.ProcessNetworkMessage(ready);
+            DisplayLootRow after = controller.GetDisplayRows(null, null, string.Empty).Single();
+            AssertEqual("红宝石神兵", after.SubmarineName, "后续状态刷新未补全艇名");
+            AssertEqual(2, after.SubmarineSlot, "后续状态刷新未补全艇位");
+
+            VoyageRecord saved = new LedgerStore(Path.Combine(directory, "voyages.json")).Snapshot().Single();
+            AssertEqual("红宝石神兵", saved.SubmarineName, "补全的艇名未落盘");
+            AssertEqual(2, saved.SubmarineSlot, "补全的艇位未落盘");
+            AssertEqual("返航后状态刷新匹配", saved.IdentitySource, "补全的身份来源未落盘");
         }
 
         private static void TestAmbiguousAndStaleIdentity()
@@ -1583,6 +1665,23 @@ namespace ACT.SubmarineLedger.Tests
                 Array.Copy(name, 0, message, offset + 0x16, name.Length);
             }
             return message;
+        }
+
+        private static void SetEntryStatus(byte[] message, int index, ushort status)
+        {
+            int offset = SubmarinePacketParser.MessageHeaderSize + index * 0x3C;
+            SetUInt16(message, offset, status);
+        }
+
+        private static void MarkReturned(byte[] message, int index, string name)
+        {
+            int offset = SubmarinePacketParser.MessageHeaderSize + index * 0x3C;
+            SetEntryStatus(message, index, 1);
+            SetUInt32(message, offset + 0x08, 0);
+            for (int i = 0; i < 20; i++)
+                message[offset + 0x16 + i] = 0;
+            byte[] utf8 = Encoding.UTF8.GetBytes(name);
+            Array.Copy(utf8, 0, message, offset + 0x16, Math.Min(utf8.Length, 20));
         }
 
         private static uint ToUnix(DateTime local)

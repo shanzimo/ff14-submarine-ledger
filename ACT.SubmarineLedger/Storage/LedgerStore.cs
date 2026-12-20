@@ -43,6 +43,30 @@ namespace ACT.SubmarineLedger.Storage
             }
         }
 
+        public bool UpdateIdentity(string voyageId, string submarineName, int submarineSlot,
+            uint registerTime, string identitySource)
+        {
+            if (string.IsNullOrEmpty(voyageId))
+                return false;
+
+            lock (_syncRoot)
+            {
+                VoyageRecord target = _data.Voyages.FirstOrDefault(delegate(VoyageRecord voyage)
+                {
+                    return string.Equals(voyage.Id, voyageId, StringComparison.Ordinal);
+                });
+                if (target == null)
+                    return false;
+
+                target.SubmarineName = submarineName;
+                target.SubmarineSlot = submarineSlot;
+                target.RegisterTime = registerTime;
+                target.IdentitySource = identitySource;
+                JsonFile.Save(_filePath, _data);
+                return true;
+            }
+        }
+
         public List<VoyageRecord> Snapshot()
         {
             lock (_syncRoot)

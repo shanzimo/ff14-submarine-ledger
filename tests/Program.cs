@@ -958,7 +958,7 @@ namespace ACT.SubmarineLedger.Tests
 
                         Label market = FindControl<Label>(page, "GilSummary");
                         using (Font valueFont = new Font("Microsoft YaHei UI", 11F, FontStyle.Bold))
-                            AssertTrue(TextRenderer.MeasureText("89,600 Gil", valueFont).Width <=
+                            AssertTrue(TextRenderer.MeasureText("89,600 金币", valueFont).Width <=
                                 market.ClientSize.Width - market.Padding.Horizontal, context + " 市场估值被省略");
                     }
 

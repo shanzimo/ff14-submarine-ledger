@@ -42,7 +42,7 @@ namespace ACT.SubmarineLedger.UI
                 ContentAlignment.MiddleLeft);
             SetScaledBounds(titleLabel, 62, 13, 300, 26, scale);
 
-            Label subtitleLabel = CreateDialogLabel("给选中的物品定一个心里的价位，刷新物价也会保留。",
+            Label subtitleLabel = CreateDialogLabel("填写后，这件物品都改用这里的手动单价。",
                 LedgerFonts.Body(8F, FontStyle.Regular), LedgerUiTheme.Muted, ContentAlignment.MiddleLeft);
             SetScaledBounds(subtitleLabel, 62, 40, 340, 18, scale);
 
@@ -51,23 +51,23 @@ namespace ACT.SubmarineLedger.UI
             SetScaledBounds(itemNameLabel, 32, 66, 230, 20, scale);
 
             Label itemMetaLabel = CreateDialogLabel(
-                "ID " + row.ItemId + "  ·  " + (row.IsHq ? "HQ" : "NQ") + "  ·  数量 " + row.Quantity,
+                "编号 " + row.ItemId + "  ·  " + (row.IsHq ? "优质" : "普通") + "  ·  数量 " + row.Quantity,
                 LedgerFonts.Body(8F, FontStyle.Regular), LedgerUiTheme.Muted, ContentAlignment.MiddleLeft);
             SetScaledBounds(itemMetaLabel, 32, 86, 230, 16, scale);
 
-            Label refCaptionLabel = CreateDialogLabel("当前单价", LedgerFonts.Body(7.5F, FontStyle.Bold),
+            Label refCaptionLabel = CreateDialogLabel("当前市场单价", LedgerFonts.Body(7.5F, FontStyle.Bold),
                 LedgerUiTheme.Muted, ContentAlignment.MiddleRight);
             SetScaledBounds(refCaptionLabel, 262, 66, 126, 15, scale);
 
             string refText = row.UnitPrice.HasValue
-                ? row.UnitPrice.Value.ToString("N0", CultureInfo.InvariantCulture) + " Gil"
-                : "暂无估价";
+                ? row.UnitPrice.Value.ToString("N0", CultureInfo.InvariantCulture) + " 金币"
+                : "暂无市场价";
             Label refValueLabel = CreateDialogLabel(refText, LedgerFonts.Body(9F, FontStyle.Bold),
-                LedgerUiTheme.AccentStrong, ContentAlignment.MiddleRight);
+                row.UnitPrice.HasValue ? LedgerUiTheme.Money : LedgerUiTheme.Plum, ContentAlignment.MiddleRight);
             SetScaledBounds(refValueLabel, 262, 82, 126, 20, scale);
 
-            Label priceLabel = CreateDialogLabel("手动单价（Gil）", LedgerFonts.Body(8F, FontStyle.Bold),
-                LedgerUiTheme.AccentStrong, ContentAlignment.MiddleLeft);
+            Label priceLabel = CreateDialogLabel("手动单价（金币）", LedgerFonts.Body(8F, FontStyle.Bold),
+                LedgerUiTheme.Accent, ContentAlignment.MiddleLeft);
             SetScaledBounds(priceLabel, 22, 114, 200, 16, scale);
 
             _priceInput = new NumericUpDown();
@@ -75,7 +75,7 @@ namespace ACT.SubmarineLedger.UI
             _priceInput.Maximum = 1000000000000M;
             _priceInput.ThousandsSeparator = true;
             _priceInput.BackColor = LedgerUiTheme.Field;
-            _priceInput.ForeColor = LedgerUiTheme.AccentStrong;
+            _priceInput.ForeColor = LedgerUiTheme.Money;
             _priceInput.BorderStyle = BorderStyle.FixedSingle;
             _priceInput.Font = LedgerFonts.Body(10F, FontStyle.Bold);
             _priceInput.TextAlign = HorizontalAlignment.Right;
@@ -92,6 +92,7 @@ namespace ACT.SubmarineLedger.UI
             okButton.Primary = true;
             okButton.Font = LedgerFonts.Display(10.5F);
             okButton.DialogResult = DialogResult.OK;
+            okButton.UiScale = _dpiScale;
             SetScaledBounds(okButton, 287, 170, 113, 32, scale);
 
             LedgerButton cancelButton = new LedgerButton();
@@ -99,6 +100,7 @@ namespace ACT.SubmarineLedger.UI
             cancelButton.Text = "先不改";
             cancelButton.Font = LedgerFonts.Display(10F);
             cancelButton.DialogResult = DialogResult.Cancel;
+            cancelButton.UiScale = _dpiScale;
             SetScaledBounds(cancelButton, 187, 170, 92, 32, scale);
 
             Controls.Add(titleLabel);
@@ -146,29 +148,37 @@ namespace ACT.SubmarineLedger.UI
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
             float scale = _dpiScale;
 
-            // 莓红描边
+            // 极淡粉底 + #F4CFDD 发丝描边 + 底部 3 逻辑 px 厚纸边
             RectangleF outer = new RectangleF(1F, 1F, Width - 2F, Height - 2F);
             float radius = Dpi(17, scale);
             using (GraphicsPath border = LedgerPaint.Rounded(outer, radius))
-            using (Pen pen = new Pen(LedgerUiTheme.AccentStrong, Math.Max(1.5F, 1.6F * scale)))
             {
-                pen.LineJoin = LineJoin.Round;
-                graphics.DrawPath(pen, border);
+                GraphicsState clipState = graphics.Save();
+                graphics.SetClip(border, CombineMode.Intersect);
+                float edge = Math.Max(2F, 3F * scale);
+                using (SolidBrush edgeBrush = new SolidBrush(LedgerUiTheme.Edge))
+                    graphics.FillRectangle(edgeBrush, outer.Left, outer.Bottom - edge, outer.Width, edge + 1F);
+                graphics.Restore(clipState);
+                using (Pen pen = new Pen(LedgerUiTheme.Stroke, Math.Max(1.5F, 1.4F * scale)))
+                {
+                    pen.LineJoin = LineJoin.Round;
+                    graphics.DrawPath(pen, border);
+                }
             }
 
-            // 顶部金币徽章
-            RectangleF coin = new RectangleF(Dpi(20, scale), Dpi(15, scale), Dpi(34, scale), Dpi(34, scale));
-            LedgerPaint.DrawCoin(graphics, coin);
-            LedgerPaint.DrawSparkle(graphics, coin.Right - Dpi(2, scale), coin.Top + Dpi(4, scale),
-                Math.Max(3F, 4F * scale), LedgerUiTheme.Accent);
+            // 顶部「潜艇邮票」徽章（位置不变）
+            RectangleF stamp = new RectangleF(Dpi(20, scale), Dpi(15, scale), Dpi(34, scale), Dpi(34, scale));
+            LedgerMark.DrawSubmarineStamp(graphics, stamp);
+            LedgerPaint.DrawSparkle(graphics, stamp.Right - Dpi(1, scale), stamp.Top + Dpi(3, scale),
+                Math.Max(3F, 3.6F * scale), LedgerUiTheme.Accent);
 
-            // 物品信息框
+            // 物品信息框：纸白底 + 虚线描边
             RectangleF itemBox = new RectangleF(Dpi(20, scale), Dpi(62, scale), Dpi(380, scale), Dpi(46, scale));
             using (GraphicsPath itemPath = LedgerPaint.Rounded(itemBox, Dpi(13, scale)))
             {
                 using (SolidBrush fill = new SolidBrush(LedgerUiTheme.Field))
                     graphics.FillPath(fill, itemPath);
-                using (Pen dashed = new Pen(LedgerPaint.Alpha(LedgerUiTheme.Accent, 135), Math.Max(1.2F, 1.3F * scale)))
+                using (Pen dashed = new Pen(LedgerUiTheme.Stroke, Math.Max(1.2F, 1.3F * scale)))
                 {
                     dashed.DashStyle = DashStyle.Dash;
                     dashed.DashPattern = new float[] { 2.6F, 2.2F };

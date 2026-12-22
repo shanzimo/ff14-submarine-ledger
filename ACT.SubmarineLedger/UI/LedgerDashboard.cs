@@ -11,7 +11,7 @@ namespace ACT.SubmarineLedger.UI
 {
     /// <summary>
     /// 收益看板：左侧物品商店回收排行（按商店回收 Top 5，带占比条），右侧累计商店回收趋势（按日累计面积图）。
-    /// 纯 GDI+ 自绘，沿用粉白小潜号色板；窄窗口自动上下堆叠并可滚动。
+    /// 纯 GDI+ 自绘，沿用「绒球邮局手记」粉白邮局色板；窄窗口自动上下堆叠并可滚动。
     /// </summary>
     public sealed class LedgerDashboardView : Panel
     {
@@ -45,7 +45,7 @@ namespace ACT.SubmarineLedger.UI
             DoubleBuffered = true;
             ResizeRedraw = true;
             AutoScroll = true;
-            BackColor = LedgerUiTheme.SurfaceAlt;
+            BackColor = LedgerUiTheme.TicketBg;
             Margin = Padding.Empty;
             Padding = Padding.Empty;
         }
@@ -164,13 +164,23 @@ namespace ACT.SubmarineLedger.UI
             if (bounds.Width <= Dpi(12) || bounds.Height <= Dpi(12))
                 return;
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath path = LedgerPaint.Rounded(bounds, Dpi(12)))
+            float radius = Dpi(12);
+            using (GraphicsPath path = LedgerPaint.Rounded(bounds, radius))
             {
                 using (SolidBrush fill = new SolidBrush(LedgerUiTheme.Surface))
                     graphics.FillPath(fill, path);
-                using (Pen border = new Pen(LedgerPaint.Alpha(LedgerUiTheme.Accent, 110),
-                    Math.Max(1.2F, 1.5F * _dpiScale)))
+                // 底部 3 逻辑 px 厚纸边（在 bounds 内绘制）
+                GraphicsState clipState = graphics.Save();
+                graphics.SetClip(path, CombineMode.Intersect);
+                int edge = Math.Max(2, Dpi(3));
+                using (SolidBrush edgeBrush = new SolidBrush(LedgerUiTheme.Edge))
+                    graphics.FillRectangle(edgeBrush, bounds.Left, bounds.Bottom - edge, bounds.Width, edge + 1);
+                graphics.Restore(clipState);
+                using (Pen border = new Pen(LedgerUiTheme.Stroke, Math.Max(1F, 1F * _dpiScale)))
+                {
+                    border.LineJoin = LineJoin.Round;
                     graphics.DrawPath(border, path);
+                }
             }
         }
 
@@ -196,12 +206,15 @@ namespace ACT.SubmarineLedger.UI
 
             int titleHeight = Dpi(20);
             string title = "物品回收排行";
-            int titleWidth = TextRenderer.MeasureText(title, _titleFont, new Size(2000, 100),
+            int chipSize = Dpi(11);
+            LedgerMark.DrawStampChip(graphics, new RectangleF(left, top + (titleHeight - chipSize) / 2F, chipSize, chipSize));
+            int titleLeft = left + chipSize + Dpi(6);
+            int titleWidth = chipSize + Dpi(6) + TextRenderer.MeasureText(title, _titleFont, new Size(2000, 100),
                 TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
             TextRenderer.DrawText(graphics, title, _titleFont,
-                new Rectangle(left, top, right - left, titleHeight), LedgerUiTheme.AccentStrong,
+                new Rectangle(titleLeft, top, Math.Max(0, shopColLeft - titleLeft), titleHeight), LedgerUiTheme.Text,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
-                TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+                TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
 
             TextRenderer.DrawText(graphics, "商店回收", _rankFont,
                 new Rectangle(shopColLeft, top, metricWidth, titleHeight), LedgerUiTheme.ShopHeader,
@@ -224,7 +237,7 @@ namespace ACT.SubmarineLedger.UI
             }
 
             int headerBottom = bounds.Top + Dpi(33);
-            using (Pen divider = new Pen(LedgerPaint.Alpha(LedgerUiTheme.AccentStrong, 85), 1.2F))
+            using (Pen divider = new Pen(LedgerUiTheme.Stroke, 1.2F))
             {
                 divider.DashStyle = DashStyle.Dash;
                 divider.DashPattern = new float[] { 3F, 2.6F };
@@ -281,31 +294,42 @@ namespace ACT.SubmarineLedger.UI
                 return;
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
 
+            // 第 1 名：淡粉渐变高亮，向右淡出
+            if (index == 0)
+            {
+                RectangleF highlightRect = new RectangleF(row.Left - Dpi(4), row.Top,
+                    row.Width + Dpi(4), Math.Max(Dpi(10), row.Height));
+                using (GraphicsPath highlightPath = LedgerPaint.Rounded(highlightRect, Dpi(8)))
+                using (LinearGradientBrush highlight = new LinearGradientBrush(
+                    new RectangleF(highlightRect.X, highlightRect.Y, Math.Max(1F, highlightRect.Width), Math.Max(2F, highlightRect.Height + 1F)),
+                    Color.FromArgb(77, 255, 183, 206), Color.FromArgb(0, 255, 183, 206), LinearGradientMode.Horizontal))
+                    graphics.FillPath(highlight, highlightPath);
+            }
+
             bool drawBar = row.Height >= Dpi(26) && maxShop > 0;
             int contentHeight = drawBar ? row.Height - Dpi(8) : row.Height;
 
             int circleSize = Math.Min(Dpi(18), Math.Max(Dpi(10), contentHeight - Dpi(4)));
             int circleX = row.Left;
             int circleY = row.Top + (contentHeight - circleSize) / 2;
-            Color circleFill = index == 0
-                ? LedgerUiTheme.Gold
-                : (index == 1 ? LedgerPaint.Mix(LedgerUiTheme.AccentHover, LedgerUiTheme.Gold, 0.35F) : LedgerUiTheme.Selection);
+            // 软糖名次章：第 1 名奶油底＋焦糖字＋香槟金边；第 2–5 名浅粉底＋草莓字（不用白字压浅底）
+            Color circleFill = index == 0 ? LedgerUiTheme.Cream : LedgerUiTheme.Hover;
             Color circleBorder = index == 0
-                ? LedgerUiTheme.Ink
-                : LedgerPaint.Alpha(LedgerUiTheme.Accent, 140);
+                ? LedgerUiTheme.Champagne
+                : LedgerPaint.Alpha(LedgerUiTheme.Accent, 120);
+            Color circleText = index == 0 ? LedgerUiTheme.Money : LedgerUiTheme.AccentStrong;
             using (SolidBrush fill = new SolidBrush(circleFill))
                 graphics.FillEllipse(fill, circleX, circleY, circleSize, circleSize);
             using (Pen border = new Pen(circleBorder, Math.Max(1F, 1.2F * _dpiScale)))
                 graphics.DrawEllipse(border, circleX, circleY, circleSize, circleSize);
             TextRenderer.DrawText(graphics, (index + 1).ToString(CultureInfo.InvariantCulture), _rankFont,
-                new Rectangle(circleX, circleY, circleSize, circleSize),
-                index == 0 ? LedgerUiTheme.PrimaryText : LedgerUiTheme.AccentStrong,
+                new Rectangle(circleX, circleY, circleSize, circleSize), circleText,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
                 TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
 
             int textLeft = circleX + circleSize + Dpi(8);
             int nameRight = shopColLeft - qtyReserve - Dpi(4);
-            string name = (rank.ItemName ?? string.Empty) + (rank.IsHq ? "  HQ" : string.Empty);
+            string name = (rank.ItemName ?? string.Empty) + (rank.IsHq ? "  优质" : string.Empty);
             if (nameRight > textLeft + Dpi(8))
             {
                 Rectangle nameRect = new Rectangle(textLeft, row.Top, nameRight - textLeft, contentHeight);
@@ -324,7 +348,7 @@ namespace ACT.SubmarineLedger.UI
                     TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
             }
 
-            string unitSuffix = metricWidth >= Dpi(84) ? " Gil" : string.Empty;
+            string unitSuffix = metricWidth >= Dpi(96) ? " 金币" : string.Empty;
             TextRenderer.DrawText(graphics, FormatGil(rank.ShopGil) + unitSuffix, _metricFont,
                 new Rectangle(shopColLeft, row.Top, metricWidth, contentHeight), LedgerUiTheme.ShopHeader,
                 TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
@@ -345,7 +369,7 @@ namespace ACT.SubmarineLedger.UI
             if (track.Width <= track.Height || track.Height <= 0)
                 return;
             using (GraphicsPath trackPath = LedgerPaint.Rounded(track, track.Height / 2F))
-            using (SolidBrush trackBrush = new SolidBrush(LedgerPaint.Alpha(LedgerUiTheme.Stroke, 95)))
+            using (SolidBrush trackBrush = new SolidBrush(LedgerUiTheme.Line2))
                 graphics.FillPath(trackBrush, trackPath);
             if (ratio <= 0.015D)
                 return;
@@ -372,25 +396,59 @@ namespace ACT.SubmarineLedger.UI
 
             int titleHeight = Dpi(20);
             string title = "累计商店回收趋势";
-            int titleWidth = TextRenderer.MeasureText(title, _titleFont, new Size(2000, 100),
+            int chipSize = Dpi(11);
+            LedgerMark.DrawStampChip(graphics, new RectangleF(left, top + (titleHeight - chipSize) / 2F, chipSize, chipSize));
+            int titleLeft = left + chipSize + Dpi(6);
+            int titleWidth = chipSize + Dpi(6) + TextRenderer.MeasureText(title, _titleFont, new Size(2000, 100),
                 TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
             TextRenderer.DrawText(graphics, title, _titleFont,
-                new Rectangle(left, top, right - left, titleHeight), LedgerUiTheme.AccentStrong,
+                new Rectangle(titleLeft, top, Math.Max(0, right - titleLeft), titleHeight), LedgerUiTheme.Text,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
-                TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+                TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
 
-            string totalText = _summary.HasShopOverflow
-                ? "累计金额超出显示范围"
-                : "累计 " + FormatGil(_summary.TotalShopGil) + " Gil";
-            int totalWidth = TextRenderer.MeasureText(totalText, _metricFont, new Size(2000, 100),
-                TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
-            int totalLeft = right - totalWidth - Dpi(2);
-            if (totalLeft > left + titleWidth + Dpi(8))
+            // 累计金额：先尝试带「金币」单位，宽度不够则退化为纯数字，仍不够则不画（避免压标题）
+            string totalText = null;
+            int totalWidth = 0;
+            int totalLeft = 0;
+            if (_summary.HasShopOverflow)
             {
-                TextRenderer.DrawText(graphics, totalText, _metricFont,
-                    new Rectangle(totalLeft, top, totalWidth + Dpi(2), titleHeight), LedgerUiTheme.ShopHeader,
-                    TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
-                    TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+                totalText = "累计金额超出显示范围";
+            }
+            else
+            {
+                string[] candidates = new string[]
+                {
+                    "累计 " + FormatGil(_summary.TotalShopGil) + " 金币",
+                    "累计 " + FormatGil(_summary.TotalShopGil)
+                };
+                for (int index = 0; index < candidates.Length; index++)
+                {
+                    int candidateWidth = TextRenderer.MeasureText(candidates[index], _metricFont, new Size(2000, 100),
+                        TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
+                    if (right - candidateWidth - Dpi(2) > left + titleWidth + Dpi(8))
+                    {
+                        totalText = candidates[index];
+                        totalWidth = candidateWidth;
+                        totalLeft = right - candidateWidth - Dpi(2);
+                        break;
+                    }
+                }
+            }
+            if (totalText != null)
+            {
+                if (totalWidth == 0)
+                {
+                    totalWidth = TextRenderer.MeasureText(totalText, _metricFont, new Size(2000, 100),
+                        TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
+                    totalLeft = right - totalWidth - Dpi(2);
+                }
+                if (totalLeft > left + titleWidth + Dpi(8))
+                {
+                    TextRenderer.DrawText(graphics, totalText, _metricFont,
+                        new Rectangle(totalLeft, top, totalWidth + Dpi(2), titleHeight), LedgerUiTheme.ShopHeader,
+                        TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+                        TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+                }
             }
 
             Rectangle subtitleRect = new Rectangle(left, top + Dpi(18), right - left, Dpi(14));
@@ -429,12 +487,27 @@ namespace ACT.SubmarineLedger.UI
 
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
 
+            // 灯塔水印：绘图区可用内容宽 ≥ 320 逻辑 px 且窗口逻辑宽 ≥ 680 才画；位于网格/曲线之下
+            int plotWidth = plotRight - plotLeft;
+            int plotHeight = plotBottom - plotTop;
+            if (plotWidth / _dpiScale >= 320F && ClientSize.Width / _dpiScale >= 680F)
+            {
+                float beaconHeight = Math.Min(Dpi(92), plotHeight * 0.60F);
+                if (beaconHeight > Dpi(28))
+                {
+                    float beaconWidth = beaconHeight * 0.46F;
+                    LedgerMark.DrawLighthouse(graphics,
+                        new RectangleF(plotLeft + Dpi(8), plotTop + Dpi(2), beaconWidth, beaconHeight),
+                        LedgerPaint.Alpha(LedgerUiTheme.LogoRose, 34));
+                }
+            }
+
             // 横向网格线与 Y 轴刻度
             for (int step = 0; step <= 2; step++)
             {
                 float level = step / 2F;
                 int y = (int)Math.Round(plotBottom - (plotBottom - plotTop) * level);
-                using (Pen grid = new Pen(LedgerPaint.Alpha(LedgerUiTheme.Accent, step == 0 ? 85 : 43),
+                using (Pen grid = new Pen(step == 0 ? LedgerUiTheme.Stroke : LedgerPaint.Alpha(LedgerUiTheme.Stroke, 190),
                     step == 0 ? 1.2F : 1F))
                 {
                     if (step != 0)
@@ -507,17 +580,27 @@ namespace ACT.SubmarineLedger.UI
                 }
             }
 
-            // 末端高亮圆点
+            // 末端绒球点：樱花粉圆点 + 浅粉光晕，位置夹在绘图区内，不压日期
             PointF lastPoint = points[points.Count - 1];
             float lastRadius = Math.Max(3.2F, 4F * _dpiScale);
-            using (SolidBrush halo = new SolidBrush(LedgerPaint.Alpha(LedgerUiTheme.Gold, 80)))
-                graphics.FillEllipse(halo, lastPoint.X - lastRadius * 2F, lastPoint.Y - lastRadius * 2F,
+            float lastX = lastPoint.X;
+            if (lastX < plotLeft + lastRadius)
+                lastX = plotLeft + lastRadius;
+            if (lastX > plotRight - lastRadius)
+                lastX = plotRight - lastRadius;
+            float lastY = lastPoint.Y;
+            if (lastY < plotTop + lastRadius)
+                lastY = plotTop + lastRadius;
+            if (lastY > plotBottom - lastRadius)
+                lastY = plotBottom - lastRadius;
+            using (SolidBrush halo = new SolidBrush(LedgerPaint.Alpha(LedgerUiTheme.AccentHover, 70)))
+                graphics.FillEllipse(halo, lastX - lastRadius * 2F, lastY - lastRadius * 2F,
                     lastRadius * 4F, lastRadius * 4F);
-            using (SolidBrush fill = new SolidBrush(LedgerUiTheme.ShopHeader))
-                graphics.FillEllipse(fill, lastPoint.X - lastRadius, lastPoint.Y - lastRadius,
+            using (SolidBrush fill = new SolidBrush(LedgerUiTheme.Accent))
+                graphics.FillEllipse(fill, lastX - lastRadius, lastY - lastRadius,
                     lastRadius * 2F, lastRadius * 2F);
             using (Pen ring = new Pen(LedgerUiTheme.Surface, Math.Max(1.4F, 1.8F * _dpiScale)))
-                graphics.DrawEllipse(ring, lastPoint.X - lastRadius, lastPoint.Y - lastRadius,
+                graphics.DrawEllipse(ring, lastX - lastRadius, lastY - lastRadius,
                     lastRadius * 2F, lastRadius * 2F);
 
             // X 轴日期

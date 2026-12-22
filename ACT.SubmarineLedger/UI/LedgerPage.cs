@@ -56,13 +56,21 @@ namespace ACT.SubmarineLedger.UI
         private readonly Label _shopSummary;
         private readonly Label _unpricedSummary;
         private readonly Label _emptyState;
-        private readonly ToolStripStatusLabel _statusLabel;
+        private readonly Label _subtitleLabel;
+        private readonly LedgerStampLabel _postStamp;
+        private readonly LedgerStatusLabel _statusLabel;
+        private bool _showPostStamp;
         private bool _updateInProgress;
         private List<DisplayLootRow> _currentRows = new List<DisplayLootRow>();
         private LedgerSummary _currentSummary = new LedgerSummary();
 
         [DllImport("user32.dll")]
         private static extern uint GetDpiForWindow(IntPtr windowHandle);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr SendMessage(IntPtr windowHandle, int message, IntPtr wParam, string lParam);
+
+        private const int EmSetCueBanner = 0x1501;
 
 
         public static int ResolveHostDpi(Control hostControl)
@@ -114,10 +122,11 @@ namespace ACT.SubmarineLedger.UI
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 28F));
 
             Panel headerCard = CreateCard("HeaderCard", new Padding(14, 6, 14, 6),
-                LedgerCardVariant.Header, LedgerUiTheme.HeaderBg, 22);
+                LedgerCardVariant.Header, 22);
             headerCard.Margin = new Padding(0, 0, 0, 12);
             TableLayoutPanel headerRow = new TableLayoutPanel();
             headerRow.Name = "HeaderRow";
+            headerRow.BackColor = LedgerUiTheme.Surface;
             _headerRow = headerRow;
             headerRow.Dock = DockStyle.Fill;
             headerRow.Margin = Padding.Empty;
@@ -151,10 +160,11 @@ namespace ACT.SubmarineLedger.UI
             title.TextAlign = ContentAlignment.MiddleLeft;
             title.Font = LedgerFonts.Display(16F);
             title.ForeColor = LedgerUiTheme.Text;
-            title.BackColor = LedgerUiTheme.HeaderBg;
-            Label subtitle = CreateLabel("每一条从海底捞上来的 Gil，都替你记在小本本上。",
+            title.BackColor = LedgerUiTheme.Surface;
+            Label subtitle = CreateLabel("海底邮差手记 · 每一封都替你记着金币",
                 "SubtitleLabel", ContentAlignment.MiddleLeft, true);
             subtitle.Font = LedgerFonts.Body(8.5F, FontStyle.Regular);
+            _subtitleLabel = subtitle;
             wordmark.Controls.Add(title, 0, 0);
             wordmark.Controls.Add(subtitle, 0, 1);
 
@@ -165,7 +175,7 @@ namespace ACT.SubmarineLedger.UI
             headerHint.Margin = new Padding(0, 0, 8, 0);
             headerHint.Font = LedgerFonts.Body(8.5F, FontStyle.Bold);
             headerHint.ForeColor = LedgerUiTheme.MintSoft;
-            headerHint.BackColor = LedgerUiTheme.HeaderBg;
+            headerHint.BackColor = LedgerUiTheme.Surface;
             headerHint.TextAlign = ContentAlignment.MiddleRight;
             _headerHint = headerHint;
 
@@ -184,10 +194,11 @@ namespace ACT.SubmarineLedger.UI
             headerCard.Controls.Add(headerRow);
 
             Panel settingsCard = CreateCard("SettingsCard", new Padding(14, 10, 14, 8),
-                LedgerCardVariant.Panel, LedgerUiTheme.Surface, 18);
+                LedgerCardVariant.Panel, 18);
             settingsCard.Margin = new Padding(0, 0, 0, 12);
             TableLayoutPanel settingsLayout = new TableLayoutPanel();
             settingsLayout.Name = "SettingsLayout";
+            settingsLayout.BackColor = LedgerUiTheme.Surface;
             _settingsLayout = settingsLayout;
             settingsLayout.Dock = DockStyle.Fill;
             settingsLayout.Margin = Padding.Empty;
@@ -208,7 +219,15 @@ namespace ACT.SubmarineLedger.UI
             settingsHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 230F));
             settingsHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 116F));
             settingsHeader.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-            Label settingsTitle = CreateLabel("采集与估价", "SettingsTitle", ContentAlignment.MiddleLeft, false);
+            LedgerSectionTitle settingsTitle = new LedgerSectionTitle();
+            settingsTitle.Name = "SettingsTitle";
+            settingsTitle.Text = "采集与估价";
+            settingsTitle.Dock = DockStyle.Fill;
+            settingsTitle.Margin = Padding.Empty;
+            settingsTitle.AutoEllipsis = true;
+            settingsTitle.TextAlign = ContentAlignment.MiddleLeft;
+            settingsTitle.ForeColor = LedgerUiTheme.Text;
+            settingsTitle.UiScale = _dpiScale;
             settingsTitle.Font = LedgerFonts.Display(12.5F);
             settingsHeader.Controls.Add(settingsTitle, 0, 0);
             Label saveHint = CreateLabel("改完参数，记得点右上角「保存设置」", "SaveHint", ContentAlignment.MiddleRight, true);
@@ -293,17 +312,17 @@ namespace ACT.SubmarineLedger.UI
             advancedPrimary.Controls.Add(CreateFieldLabel("状态 Opcode", "StatusOpcodeLabel", ContentAlignment.MiddleLeft), 2, 0);
             advancedPrimary.Controls.Add(_statusOpcodeInput, 3, 0);
             advancedPrimary.Controls.Add(_diagnosticsInput, 4, 0);
-            _shopPriceHint = CreateLabel("商店静态价 · NQ/HQ 同价", "ShopPriceHint", ContentAlignment.MiddleRight, true);
+            _shopPriceHint = CreateLabel("商店静态价 · 优质与普通同价", "ShopPriceHint", ContentAlignment.MiddleRight, true);
             _shopPriceHint.Font = LedgerFonts.Body(8.5F, FontStyle.Regular);
             advancedPrimary.Controls.Add(_shopPriceHint, 6, 0);
             settingsAdvanced.Controls.Add(advancedPrimary, 0, 0);
-            Label advancedHint = CreateLabel("Opcode 使用四位十六进制；诊断样本仅保存在本地", "AdvancedHint", ContentAlignment.MiddleLeft, true);
+            Label advancedHint = CreateLabel("Opcode 为四位十六进制码；诊断样本仅保存在本地", "AdvancedHint", ContentAlignment.MiddleLeft, true);
             advancedHint.Font = LedgerFonts.Body(8.5F, FontStyle.Regular);
             settingsAdvanced.Controls.Add(advancedHint, 0, 1);
             settingsAdvanced.Visible = false;
 
             _settingsHint = CreateLabel(
-                "市场：Universalis 近期平均成交价，NQ/HQ 分开估价，手动单价优先  ·  商店：Item.PriceLow 本地静态数据",
+                "市场：近期玩家成交均价，优质与普通分开估价，手动单价优先  ·  商店：本地静态价  ·  金额单位：金币",
                 "SettingsHint", ContentAlignment.MiddleLeft, true);
             _settingsHint.Font = LedgerFonts.Body(8.5F, FontStyle.Regular);
             settingsLayout.Controls.Add(settingsHeader, 0, 0);
@@ -339,6 +358,7 @@ namespace ACT.SubmarineLedger.UI
             _keywordInput = new TextBox { Name = "KeywordInput", AccessibleName = "按艇名、物品 ID 或物品名称筛选" };
             ConfigureInput(_keywordInput);
             _keywordInput.TextChanged += delegate { RefreshGrid(); };
+            ApplyCueBanner(_keywordInput, "搜索物品名或艇名");
 
             Button refreshPricesButton = CreateButton("刷新物价", "RefreshPricesButton", false);
             refreshPricesButton.Click += delegate { _controller.QueuePriceRefresh(true); };
@@ -352,6 +372,7 @@ namespace ACT.SubmarineLedger.UI
             _viewTabs.Name = "ViewTabs";
             _viewTabs.Dock = DockStyle.Fill;
             _viewTabs.Margin = new Padding(0, 3, 8, 3);
+            _viewTabs.UiScale = _dpiScale;
             _viewTabs.SelectedIndexChanged += delegate { SetDashboardVisible(_viewTabs.SelectedIndex == 1); };
             Label rangeLabel = CreateLabel("范围", "RangeLabel", ContentAlignment.MiddleLeft, true);
             rangeLabel.Font = LedgerFonts.Body(8.5F, FontStyle.Regular);
@@ -397,29 +418,41 @@ namespace ACT.SubmarineLedger.UI
             toolbar.SetColumnSpan(_specificDateRow, 8);
 
             Panel summaryCard = CreateCard("SummaryPanel", new Padding(16, 3, 16, 3),
-                LedgerCardVariant.Ticket, LedgerUiTheme.TicketBg, 18);
+                LedgerCardVariant.Ticket, 18);
             summaryCard.Margin = new Padding(0, 0, 0, 8);
             TableLayoutPanel summaryLayout = new TableLayoutPanel();
             _summaryLayout = summaryLayout;
             summaryLayout.Dock = DockStyle.Fill;
             summaryLayout.Margin = Padding.Empty;
             summaryLayout.BackColor = LedgerUiTheme.TicketBg;
-            summaryLayout.ColumnCount = 5;
+            summaryLayout.ColumnCount = 6;
             summaryLayout.RowCount = 1;
             summaryLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             for (int index = 0; index < 5; index++)
                 summaryLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20F));
+            // 第 6 列：票根右端「海底邮包」邮票位（逻辑宽 ≥ 1000 才给宽度，否则为 0）
+            summaryLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0F));
             _voyageSummary = CreateSummaryLabel(summaryLayout, "收艇 0 次", "VoyageSummary", false);
             _lootSummary = CreateSummaryLabel(summaryLayout, "物品明细 0 条", "LootSummary", false);
             ((LedgerMetricLabel)_lootSummary).ShowDivider = true;
-            _gilSummary = CreateSummaryLabel(summaryLayout, "市场估值 0 Gil", "GilSummary", true);
+            _gilSummary = CreateSummaryLabel(summaryLayout, "市场估值 0 金币", "GilSummary", true);
             ((LedgerMetricLabel)_gilSummary).ValueFont = LedgerFonts.Display(14.5F);
             ((LedgerMetricLabel)_gilSummary).ShowDivider = true;
             _gilSummary.Padding = new Padding(14, 3, 6, 2);
-            _shopSummary = CreateSummaryLabel(summaryLayout, "商店回收 0 Gil", "ShopSummary", true);
+            _shopSummary = CreateSummaryLabel(summaryLayout, "商店回收 0 金币", "ShopSummary", true);
             ((LedgerMetricLabel)_shopSummary).ShowDivider = true;
+            ((LedgerMetricLabel)_shopSummary).ShowCoinAccent = true;
             _unpricedSummary = CreateSummaryLabel(summaryLayout, "待估价 0 条", "UnpricedSummary", false);
             ((LedgerMetricLabel)_unpricedSummary).ShowDivider = true;
+            LedgerStampLabel postStamp = new LedgerStampLabel();
+            postStamp.Name = "PostStampLabel";
+            postStamp.Dock = DockStyle.Fill;
+            postStamp.Margin = Padding.Empty;
+            postStamp.UiScale = _dpiScale;
+            postStamp.Visible = false;
+            postStamp.TabStop = false;
+            _postStamp = postStamp;
+            summaryLayout.Controls.Add(postStamp, 5, 0);
             summaryCard.Controls.Add(summaryLayout);
 
             _grid = new DataGridView();
@@ -441,7 +474,7 @@ namespace ACT.SubmarineLedger.UI
             _grid.ScrollBars = ScrollBars.Both;
             _grid.ShowCellToolTips = true;
             _grid.BackgroundColor = LedgerUiTheme.Surface;
-            _grid.GridColor = LedgerUiTheme.Stroke;
+            _grid.GridColor = LedgerUiTheme.Line2;
             _grid.CellBorderStyle = DataGridViewCellBorderStyle.None;
             _grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
             _grid.RowHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
@@ -472,7 +505,7 @@ namespace ACT.SubmarineLedger.UI
 
             _emptyState = new LedgerEmptyStateLabel();
             _emptyState.Name = "EmptyState";
-            _emptyState.Text = "海底静悄悄的\r\n还没有收艇记录，收到潜水艇后物品与估值会显示在这里。";
+            _emptyState.Text = "邮袋还是空的，库啵……\r\n还没有收艇记录。潜水艇回港后，物品与商店回收价会装进信封寄到这里。";
             _emptyState.TextAlign = ContentAlignment.MiddleCenter;
             _emptyState.ForeColor = LedgerUiTheme.Text;
             _emptyState.BackColor = LedgerUiTheme.Surface;
@@ -514,6 +547,7 @@ namespace ACT.SubmarineLedger.UI
             statusLabel.Spring = true;
             statusLabel.TextAlign = ContentAlignment.MiddleLeft;
             statusLabel.ForeColor = LedgerUiTheme.Muted;
+            statusLabel.DotColor = LedgerUiTheme.Muted;
             statusLabel.Margin = new Padding(0, 0, 0, 0);
             _statusLabel = statusLabel;
             statusStrip.Items.Add(_statusLabel);
@@ -542,10 +576,11 @@ namespace ACT.SubmarineLedger.UI
             _dashboard = dashboard;
 
             Panel ledgerCard = CreateCard("LedgerCard", new Padding(12),
-                LedgerCardVariant.Panel, LedgerUiTheme.Surface, 18);
+                LedgerCardVariant.Panel, 18);
             ledgerCard.Margin = new Padding(0, 0, 0, 8);
             TableLayoutPanel ledgerLayout = new TableLayoutPanel();
             ledgerLayout.Name = "LedgerLayout";
+            ledgerLayout.BackColor = LedgerUiTheme.Surface;
             _ledgerLayout = ledgerLayout;
             ledgerLayout.Dock = DockStyle.Fill;
             ledgerLayout.Margin = Padding.Empty;
@@ -630,6 +665,10 @@ namespace ACT.SubmarineLedger.UI
             bool settingsCompact = logicalWidth < 680F;
             _settingsCompact = settingsCompact;
             _toolbarCompact = logicalWidth < 820F;
+            _showPostStamp = logicalWidth >= 1000F;
+
+            if (_subtitleLabel != null)
+                _subtitleLabel.Text = headerCompact ? "海底邮差手记" : "海底邮差手记 · 每一封都替你记着金币";
 
             _headerRow.SuspendLayout();
             SetColumnWidth(_headerRow, 0, headerCompact ? 46 : 62);
@@ -653,8 +692,8 @@ namespace ACT.SubmarineLedger.UI
             _settingsHint.AutoSize = false;
             _settingsHint.AutoEllipsis = !settingsCompact;
             _settingsHint.Text = settingsCompact
-                ? "市场：Universalis 近期平均成交价，NQ/HQ 分开估价，手动单价优先\r\n商店：Item.PriceLow 本地静态数据"
-                : "市场：Universalis 近期平均成交价，NQ/HQ 分开估价，手动单价优先  ·  商店：Item.PriceLow 本地静态数据";
+                ? "市场：近期玩家成交均价，优质与普通分开估价，手动单价优先\r\n商店：本地静态价 · 金额单位：金币"
+                : "市场：近期玩家成交均价，优质与普通分开估价，手动单价优先  ·  商店：本地静态价  ·  金额单位：金币";
 
             SetColumnWidth(_advancedPrimary, 6, settingsCompact ? 0 : 200);
             _shopPriceHint.Visible = !settingsCompact;
@@ -793,7 +832,7 @@ namespace ACT.SubmarineLedger.UI
                     row.ItemId,
                     row.ItemName,
                     row.Quantity,
-                    row.IsHq ? "HQ" : "NQ",
+                    row.IsHq ? "优质" : "普通",
                     FormatNullableGil(row.ShopUnitPrice),
                     FormatNullableGil(row.ShopTotalPrice),
                     FormatNullableGil(row.UnitPrice),
@@ -813,13 +852,13 @@ namespace ACT.SubmarineLedger.UI
             SetSummaryMetric(_lootSummary, "物品明细 " + summary.LootRowCount + " 条",
                 "物品明细", summary.LootRowCount + " 条", LedgerUiTheme.Text);
             SetSummaryMetric(_gilSummary,
-                summary.HasOverflow ? "市场估值 金额超出显示范围" : "市场估值 " + summary.TotalEstimatedGil.ToString("N0") + " Gil",
-                "市场估值", summary.HasOverflow ? "金额超出显示范围" : summary.TotalEstimatedGil.ToString("N0") + " Gil",
-                LedgerUiTheme.AccentStrong);
+                summary.HasOverflow ? "市场估值 金额超出显示范围" : "市场估值 " + summary.TotalEstimatedGil.ToString("N0") + " 金币",
+                "市场估值", summary.HasOverflow ? "金额超出显示范围" : summary.TotalEstimatedGil.ToString("N0") + " 金币",
+                summary.HasOverflow ? LedgerUiTheme.DangerText : LedgerUiTheme.Money);
             SetSummaryMetric(_shopSummary,
-                summary.HasShopOverflow ? "商店回收 金额超出显示范围" : "商店回收 " + summary.TotalShopGil.ToString("N0") + " Gil",
-                "商店回收", summary.HasShopOverflow ? "金额超出显示范围" : summary.TotalShopGil.ToString("N0") + " Gil",
-                LedgerUiTheme.AccentStrong);
+                summary.HasShopOverflow ? "商店回收 金额超出显示范围" : "商店回收 " + summary.TotalShopGil.ToString("N0") + " 金币",
+                "商店回收", summary.HasShopOverflow ? "金额超出显示范围" : summary.TotalShopGil.ToString("N0") + " 金币",
+                summary.HasShopOverflow ? LedgerUiTheme.DangerText : LedgerUiTheme.Money);
             ApplySummaryForView();
             if (_dashboard != null)
                 _dashboard.SetData(_currentRows, summary, rangeLabel);
@@ -863,6 +902,11 @@ namespace ACT.SubmarineLedger.UI
                 _summaryLayout.ColumnStyles[index].SizeType = SizeType.Percent;
                 _summaryLayout.ColumnStyles[index].Width = _toolbarCompact ? compact[index] : normal[index];
             }
+            // 第 6 列（海底邮包邮票位）：逻辑宽 ≥ 1000 显示，否则整列压到 0，保持前 5 列压缩/百分比逻辑不变
+            _summaryLayout.ColumnStyles[5].SizeType = SizeType.Absolute;
+            _summaryLayout.ColumnStyles[5].Width = _showPostStamp ? Dpi(62) : 0;
+            if (_postStamp != null)
+                _postStamp.Visible = _showPostStamp;
             _summaryLayout.PerformLayout();
         }
 
@@ -901,15 +945,15 @@ namespace ACT.SubmarineLedger.UI
             _grid.Columns.Add(column);
         }
 
-        private Panel CreateCard(string name, Padding padding, LedgerCardVariant variant, Color backColor, int cornerRadius)
+        private Panel CreateCard(string name, Padding padding, LedgerCardVariant variant, int cornerRadius)
         {
             LedgerCardPanel panel = new LedgerCardPanel();
             panel.Name = name;
             panel.Dock = DockStyle.Fill;
             panel.Margin = Padding.Empty;
             panel.Padding = padding;
-            panel.BackColor = backColor;
             panel.CornerRadius = Dpi(cornerRadius);
+            panel.UiScale = _dpiScale;
             panel.Variant = variant;
             return panel;
         }
@@ -935,9 +979,9 @@ namespace ACT.SubmarineLedger.UI
             return label;
         }
 
-        private static CheckBox CreateOption(string text, string name)
+        private CheckBox CreateOption(string text, string name)
         {
-            CheckBox checkBox = new LedgerCheckBox();
+            LedgerCheckBox checkBox = new LedgerCheckBox();
             checkBox.Name = name;
             checkBox.Text = text;
             checkBox.Dock = DockStyle.Fill;
@@ -949,10 +993,11 @@ namespace ACT.SubmarineLedger.UI
             checkBox.FlatStyle = FlatStyle.Flat;
             checkBox.ForeColor = LedgerUiTheme.Text;
             checkBox.Font = LedgerFonts.SwitchNormal;
+            checkBox.UiScale = _dpiScale;
             return checkBox;
         }
 
-        private static Button CreateButton(string text, string name, bool primary)
+        private Button CreateButton(string text, string name, bool primary)
         {
             LedgerButton button = new LedgerButton();
             button.Name = name;
@@ -963,6 +1008,7 @@ namespace ACT.SubmarineLedger.UI
             button.Height = 32;
             button.Cursor = Cursors.Hand;
             button.Font = LedgerFonts.Display(primary ? 11F : 9.5F);
+            button.UiScale = _dpiScale;
             if (name == "AdvancedSettingsButton")
                 button.ShowChevron = true;
             return button;
@@ -1017,7 +1063,7 @@ namespace ACT.SubmarineLedger.UI
                 e.DrawFocusRectangle();
         }
 
-        private static Label CreateSummaryLabel(Control parent, string text, string name, bool accent)
+        private Label CreateSummaryLabel(Control parent, string text, string name, bool accent)
         {
             LedgerMetricLabel label = new LedgerMetricLabel();
             label.Name = name;
@@ -1026,8 +1072,29 @@ namespace ACT.SubmarineLedger.UI
             label.Margin = Padding.Empty;
             label.Padding = new Padding(11, 3, 6, 2);
             label.ForeColor = accent ? LedgerUiTheme.AccentStrong : LedgerUiTheme.Text;
+            label.UiScale = _dpiScale;
             parent.Controls.Add(label);
             return label;
+        }
+
+        /// <summary>给输入框加原生灰色占位提示（EM_SETCUEBANNER，.NET 4.8 无 PlaceholderText）。</summary>
+        private static void ApplyCueBanner(TextBox textBox, string cue)
+        {
+            if (textBox == null || string.IsNullOrEmpty(cue))
+                return;
+            try
+            {
+                textBox.HandleCreated += delegate
+                {
+                    if (!textBox.IsDisposed && textBox.IsHandleCreated)
+                        SendMessage(textBox.Handle, EmSetCueBanner, new IntPtr(1), cue);
+                };
+                if (textBox.IsHandleCreated)
+                    SendMessage(textBox.Handle, EmSetCueBanner, new IntPtr(1), cue);
+            }
+            catch
+            {
+            }
         }
 
         private static void SetSummaryMetric(Label label, string text, string caption, string value, Color valueColor)
@@ -1067,13 +1134,10 @@ namespace ACT.SubmarineLedger.UI
                     graphics.FillRectangle(accent, e.CellBounds.Left, e.CellBounds.Top, bar, e.CellBounds.Height);
             }
 
-            using (Pen separator = new Pen(LedgerPaint.Alpha(LedgerUiTheme.Muted, 78), 1F))
-            {
-                separator.DashStyle = DashStyle.Dash;
-                separator.DashPattern = new float[] { 2.5F, 2.5F };
-                graphics.DrawLine(separator, e.CellBounds.Left + 6, e.CellBounds.Bottom - 1,
-                    e.CellBounds.Right - 6, e.CellBounds.Bottom - 1);
-            }
+            // 行分隔：1 逻辑 px 实线淡粉（#FBE7EF），去掉虚线
+            using (Pen separator = new Pen(LedgerUiTheme.Line2, 1F))
+                graphics.DrawLine(separator, e.CellBounds.Left, e.CellBounds.Bottom - 1,
+                    e.CellBounds.Right, e.CellBounds.Bottom - 1);
 
             string columnName = _grid.Columns[e.ColumnIndex].Name;
             string text = Convert.ToString(e.FormattedValue) ?? string.Empty;
@@ -1109,18 +1173,23 @@ namespace ACT.SubmarineLedger.UI
         {
             Graphics graphics = e.Graphics;
             Rectangle bounds = e.CellBounds;
-            using (SolidBrush background = new SolidBrush(LedgerUiTheme.HeaderBg))
+            // 表头：竖向淡粉渐变 + 底 1 逻辑 px 发丝线 + 2 逻辑 px 压边
+            using (LinearGradientBrush background = new LinearGradientBrush(
+                new Rectangle(bounds.X, bounds.Y, Math.Max(1, bounds.Width), Math.Max(2, bounds.Height + 1)),
+                Color.FromArgb(255, 255, 238, 244), Color.FromArgb(255, 255, 226, 236), LinearGradientMode.Vertical))
                 graphics.FillRectangle(background, bounds);
-            using (Pen line = new Pen(LedgerPaint.Alpha(LedgerUiTheme.Accent, 120), 1.4F))
+            int pressEdge = Math.Max(2, Dpi(2));
+            using (SolidBrush edge = new SolidBrush(LedgerUiTheme.Hover))
+                graphics.FillRectangle(edge, bounds.Left, bounds.Bottom - pressEdge, bounds.Width, pressEdge);
+            using (Pen line = new Pen(LedgerUiTheme.Stroke, 1F))
                 graphics.DrawLine(line, bounds.Left, bounds.Bottom - 1, bounds.Right, bounds.Bottom - 1);
 
             string columnName = _grid.Columns[e.ColumnIndex].Name;
             string text = Convert.ToString(e.FormattedValue) ?? string.Empty;
             Color foreground = LedgerUiTheme.Text;
-            if (columnName.StartsWith("colShop", StringComparison.Ordinal))
-                foreground = LedgerUiTheme.ShopHeader;
-            else if (columnName == "colUnitPrice" || columnName == "colTotalPrice")
-                foreground = LedgerUiTheme.MintSoft;
+            if (columnName.StartsWith("colShop", StringComparison.Ordinal) ||
+                columnName == "colUnitPrice" || columnName == "colTotalPrice")
+                foreground = LedgerUiTheme.Money;
             else if (columnName == "colPriceTime")
                 foreground = LedgerUiTheme.Muted;
 
@@ -1134,10 +1203,10 @@ namespace ACT.SubmarineLedger.UI
         private static Color GetCellForeColor(string columnName)
         {
             if (columnName == "colShopUnitPrice" || columnName == "colShopTotalPrice" ||
-                columnName == "colPriceTime" || columnName == "colItemId")
+                columnName == "colUnitPrice" || columnName == "colTotalPrice")
+                return LedgerUiTheme.Money;
+            if (columnName == "colPriceTime" || columnName == "colItemId")
                 return LedgerUiTheme.Muted;
-            if (columnName == "colTotalPrice")
-                return LedgerUiTheme.AccentStrong;
             return LedgerUiTheme.Text;
         }
 
@@ -1145,12 +1214,14 @@ namespace ACT.SubmarineLedger.UI
         {
             if (string.IsNullOrEmpty(text))
                 return;
-            bool isHq = text == "HQ";
+            // 兼容旧文案（HQ/NQ），界面显示改为「优质/普通」
+            bool isHq = text == "优质" || text == "HQ";
+            string label = isHq ? "优质" : "普通";
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
             int badgeHeight = Math.Min(Dpi(20), Math.Max(Dpi(16), cellBounds.Height - Dpi(8)));
             using (Font badgeFont = LedgerFonts.Body(7.5F, FontStyle.Bold))
             {
-                int textWidth = TextRenderer.MeasureText(text, badgeFont, new Size(240, 80),
+                int textWidth = TextRenderer.MeasureText(label, badgeFont, new Size(240, 80),
                     TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
                 int badgeWidth = isHq ? textWidth + Dpi(26) : textWidth + Dpi(18);
                 badgeWidth = Math.Min(badgeWidth, Math.Max(Dpi(18), cellBounds.Width - Dpi(8)));
@@ -1162,35 +1233,47 @@ namespace ACT.SubmarineLedger.UI
 
                 if (isHq)
                 {
+                    // 优质：实心草莓 #C2336B 胶囊 + 白字（对比度 ≥ 5:1），不再用浅粉渐变压白字
                     using (GraphicsPath path = LedgerPaint.Rounded(badge, radius))
                     {
-                        using (LinearGradientBrush fill = new LinearGradientBrush(
-                            new Rectangle(badge.X, badge.Y, Math.Max(1, badge.Width), badge.Height + 1),
-                            Color.FromArgb(255, 156, 180), LedgerUiTheme.Accent, LinearGradientMode.Vertical))
+                        using (SolidBrush fill = new SolidBrush(LedgerUiTheme.Accent))
                             graphics.FillPath(fill, path);
-                        using (Pen border = new Pen(LedgerUiTheme.Ink, 1.5F))
+                        using (Pen border = new Pen(LedgerUiTheme.AccentOutline, Math.Max(1F, Dpi(1))))
                             graphics.DrawPath(border, path);
                     }
+                    bool drawSparkle = badge.Width >= textWidth + Dpi(24);
                     float centerY = badge.Top + badge.Height / 2F;
-                    LedgerPaint.DrawSparkle(graphics, badge.Left + Dpi(9), centerY, Math.Max(3F, badgeHeight * 0.20F), LedgerUiTheme.PrimaryText);
-                    Rectangle textBounds = new Rectangle(badge.Left + Dpi(15), badge.Top,
-                        Math.Max(0, badge.Width - Dpi(19)), badge.Height);
-                    TextRenderer.DrawText(graphics, text, badgeFont, textBounds, LedgerUiTheme.PrimaryText,
-                        TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+                    int textLeft = badge.Left + (drawSparkle ? Dpi(15) : 0);
+                    int textRightPad = drawSparkle ? Dpi(4) : 0;
+                    if (drawSparkle)
+                    {
+                        LedgerPaint.DrawSparkle(graphics, badge.Left + Dpi(9), centerY,
+                            Math.Max(2.4F, badgeHeight * 0.19F), LedgerUiTheme.PrimaryText);
+                    }
+                    Rectangle textBounds = new Rectangle(textLeft, badge.Top,
+                        Math.Max(0, badge.Right - textRightPad - textLeft), badge.Height);
+                    TextRenderer.DrawText(graphics, label, badgeFont, textBounds, LedgerUiTheme.PrimaryText,
+                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
                         TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
                 }
                 else
                 {
+                    // 普通：纸白底 + 淡粉描边 + 灰粉字
                     using (GraphicsPath path = LedgerPaint.Rounded(badge, radius))
                     {
-                        using (SolidBrush fill = new SolidBrush(LedgerUiTheme.Field))
+                        using (SolidBrush fill = new SolidBrush(LedgerUiTheme.Surface))
                             graphics.FillPath(fill, path);
-                        using (Pen border = new Pen(LedgerPaint.Alpha(LedgerUiTheme.Muted, 100), 1.3F))
+                        using (Pen border = new Pen(Color.FromArgb(240, 194, 210), Math.Max(1F, Dpi(1))))
+                        {
+                            border.DashStyle = DashStyle.Dash;
+                            border.DashPattern = new float[] { 2.4F, 1.8F };
                             graphics.DrawPath(border, path);
+                        }
                     }
-                    TextRenderer.DrawText(graphics, text, badgeFont, badge, LedgerUiTheme.Muted,
+                    TextRenderer.DrawText(graphics, label, badgeFont, badge, LedgerUiTheme.Muted,
                         TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
-                        TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+                        TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding |
+                        TextFormatFlags.EndEllipsis);
                 }
             }
         }
@@ -1204,19 +1287,45 @@ namespace ACT.SubmarineLedger.UI
             {
                 int textWidth = TextRenderer.MeasureText(text, badgeFont, new Size(600, 100),
                     TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
-                bool manual = text.IndexOf("手动", StringComparison.Ordinal) >= 0;
                 int badgeHeight = Math.Min(Dpi(20), Math.Max(Dpi(16), cellBounds.Height - Dpi(10)));
                 int badgeWidth = Math.Min(textWidth + Dpi(24), Math.Max(Dpi(24), cellBounds.Width - Dpi(12)));
                 Rectangle badge = new Rectangle(cellBounds.Left + Dpi(7),
                     cellBounds.Top + (cellBounds.Height - badgeHeight) / 2, badgeWidth, badgeHeight);
-                Color fill = manual
-                    ? LedgerPaint.Mix(LedgerUiTheme.Field, LedgerUiTheme.AccentStrong, 0.16F)
-                    : LedgerPaint.Mix(LedgerUiTheme.Field, LedgerUiTheme.Success, 0.11F);
-                Color border = manual
-                    ? LedgerPaint.Alpha(LedgerUiTheme.AccentStrong, 125)
-                    : LedgerPaint.Alpha(LedgerUiTheme.Success, 92);
-                Color dot = manual ? LedgerUiTheme.AccentStrong : LedgerUiTheme.Success;
-                Color foreground = manual ? LedgerUiTheme.AccentStrong : LedgerUiTheme.Text;
+
+                // 四类语义配色：手动价（奶油/焦糖）、金额溢出（浅红/珊瑚）、暂无（浅紫/李紫）、市场（薄荷/墨绿）
+                Color fill;
+                Color border;
+                Color dot;
+                Color foreground;
+                if (text.IndexOf("手动", StringComparison.Ordinal) >= 0)
+                {
+                    fill = LedgerUiTheme.Cream;
+                    border = Color.FromArgb(238, 216, 170);
+                    dot = LedgerUiTheme.Gold;
+                    foreground = LedgerUiTheme.Money;
+                }
+                else if (text.IndexOf("溢出", StringComparison.Ordinal) >= 0)
+                {
+                    fill = LedgerUiTheme.DangerFill;
+                    border = Color.FromArgb(243, 201, 198);
+                    dot = LedgerUiTheme.Coral;
+                    foreground = LedgerUiTheme.DangerText;
+                }
+                else if (text.IndexOf("暂无", StringComparison.Ordinal) >= 0 || text.IndexOf("无", StringComparison.Ordinal) >= 0)
+                {
+                    fill = LedgerUiTheme.PlumFill;
+                    border = Color.FromArgb(226, 210, 239);
+                    dot = LedgerUiTheme.Plum;
+                    foreground = LedgerUiTheme.Plum;
+                }
+                else
+                {
+                    fill = LedgerUiTheme.MintFill;
+                    border = Color.FromArgb(198, 228, 218);
+                    dot = LedgerUiTheme.Success;
+                    foreground = LedgerUiTheme.Success;
+                }
+
                 using (GraphicsPath path = LedgerPaint.Rounded(badge, badgeHeight / 2F))
                 {
                     using (SolidBrush brush = new SolidBrush(fill))
@@ -1350,7 +1459,7 @@ namespace ACT.SubmarineLedger.UI
             if (row == null)
                 return;
 
-            if (MessageBox.Show(this, "清除该物品 NQ/HQ 对应的手动单价？原始收艇记录不会删除。", "确认清除", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+            if (MessageBox.Show(this, "清除该物品优质/普通对应的手动单价？原始收艇记录不会删除。", "确认清除", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
                 _controller.ClearManualPrice(row.ItemId, row.IsHq);
         }
 
@@ -1399,7 +1508,15 @@ namespace ACT.SubmarineLedger.UI
 
         private void ControllerStatusChanged(string text)
         {
-            RunOnUi(delegate { _statusLabel.Text = text; });
+            RunOnUi(delegate { ApplyStatusText(text); });
+        }
+
+        /// <summary>状态文案原样显示；颜色由 LedgerStatusLabel 按前缀自动判定（失败/成功/进行中）。</summary>
+        private void ApplyStatusText(string text)
+        {
+            if (_statusLabel == null)
+                return;
+            _statusLabel.Text = text ?? string.Empty;
         }
 
         private async void CheckForUpdates(object sender, EventArgs e)
